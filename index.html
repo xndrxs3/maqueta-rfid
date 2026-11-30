@@ -294,7 +294,7 @@ footer b{color:var(--fg)}
         <li><b>No registrada:</b> se enciende el LED rojo y el buzzer emite tres tonos de 2 kHz. La puerta permanece cerrada.</li>
         <li><b>Tarjeta maestra:</b> no abre la puerta. Enciende los dos LEDs y activa el modo registro durante 10 s: la siguiente tarjeta se añade (LED verde y dos pitidos) o, si ya estaba, se borra (LED rojo y un pitido largo). Si se acerca otra vez la maestra o pasan los 10 s, sale sin cambios.</li>
         <li>La lista admite hasta 20 tarjetas y se conserva aunque se desconecte la placa. Con la memoria vacía, la primera tarjeta nueva que se acerca queda como maestra.</li>
-        <li>El servo avanza grado a grado (15 ms por grado al abrir y 30 ms al cerrar), así la puerta no golpea el marco.</li>
+        <li>El servo avanza grado a grado (15 ms por grado al abrir y 30 ms al cerrar), así la puerta no golpea el marco. Al terminar de cerrar, el Arduino suelta el servo para que no zumbe mientras espera.</li>
         <li>Cada segundo el programa comprueba que el lector responde. Si se reinició por un contacto flojo o una caída de tensión, lo vuelve a iniciar solo.</li>
       </ol>
     </div>
@@ -393,12 +393,21 @@ footer b{color:var(--fg)}
 <pre><span class="c">// Mueve el servo grado a grado para que
 // la puerta no dé el golpe</span>
 <span class="k">void</span> mover(<span class="k">int</span> destino, <span class="k">int</span> msPorGrado) {
+  <span class="k">if</span> (!puerta.attached()) puerta.attach(<span class="n">SERVO_PIN</span>);
   <span class="k">int</span> angulo = puerta.read();
   <span class="k">while</span> (angulo != destino) {
     angulo += (destino > angulo) ? <span class="s">1</span> : <span class="s">-1</span>;
     puerta.write(angulo);
     delay(msPorGrado);
   }
+}
+
+<span class="c">// Al cerrar, suelta el servo: deja de forzar
+// la posición y no zumba quieto</span>
+<span class="k">void</span> cerrar() {
+  mover(<span class="n">ANGULO_CERRADA</span>, <span class="n">MS_CERRAR</span>);
+  delay(<span class="s">300</span>);
+  puerta.detach();
 }</pre>
         </div>
         <div class="full">

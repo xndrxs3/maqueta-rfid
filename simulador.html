@@ -314,6 +314,7 @@ byte uidInicial[4] = {0x7A, 0xEE, 0xF2, 0x06};
 
 // Mueve el servo grado a grado para que la puerta no dé el golpe
 void mover(int destino, int msPorGrado) {
+  if (!puerta.attached()) puerta.attach(SERVO_PIN);   // vuelve a tomar el servo si estaba suelto
   int angulo = puerta.read();
   while (angulo != destino) {
     angulo += (destino > angulo) ? 1 : -1;
@@ -322,7 +323,12 @@ void mover(int destino, int msPorGrado) {
   }
 }
 
-void cerrar() { mover(ANGULO_CERRADA, MS_CERRAR); }
+// Al cerrar, suelta el servo: deja de forzar la posición y no zumba quieto
+void cerrar() {
+  mover(ANGULO_CERRADA, MS_CERRAR);
+  delay(300);          // deja que termine de asentarse
+  puerta.detach();
+}
 void abrir()  { mover(ANGULO_ABIERTA, MS_ABRIR); }
 
 // ---------- Memoria de tarjetas ----------
@@ -562,6 +568,8 @@ void setup() {
   pinMode(BUZZER, OUTPUT);
   puerta.write(ANGULO_CERRADA);   // arranca cerrada
   puerta.attach(SERVO_PIN);
+  delay(500);
+  puerta.detach();                // cerrada y suelta, sin zumbido
   iniciarMemoria();
   Serial.println("Sistema listo. Esperando tarjeta...");
   Serial.println("(Calibrar: escribe un angulo de 0 a 180 y Enter. Comandos: lista, borrar)");
