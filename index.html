@@ -189,7 +189,7 @@ footer b{color:var(--fg)}
   <div class="wrap hero">
     <div class="eyebrow">Feria de sistemas · UFPSO</div>
     <h1>Sistema de control de acceso RFID</h1>
-    <p class="lead">Una puerta que solo se abre con la tarjeta autorizada. Un lector RFID identifica la tarjeta, un Arduino UNO valida su código y un servomotor abre y cierra la puerta, con indicación visual y sonora del resultado.</p>
+    <p class="lead">Una puerta que solo se abre con una tarjeta registrada. Un lector RFID identifica la tarjeta, un Arduino UNO valida su código y un servomotor abre y cierra la puerta, con indicación visual y sonora del resultado.</p>
     <dl class="meta">
       <div><dt>Autores</dt><dd>Andrés Pérez · Marlon Quintero</dd></div>
       <div><dt>Institución</dt><dd>UFPSO</dd></div>
@@ -209,7 +209,7 @@ footer b{color:var(--fg)}
   <section id="simulador">
     <div class="wrap">
       <div class="sec-head"><span class="num">01</span><h2>Simulador 3D</h2>
-        <p class="muted" style="margin:0">Una réplica interactiva del sistema. Pruebe la tarjeta autorizada y la no autorizada, gire la maqueta y vea cada componente y sus conexiones.</p></div>
+        <p class="muted" style="margin:0">Una réplica interactiva del sistema. Pruebe una tarjeta registrada, una sin registrar y la tarjeta maestra, que añade o borra tarjetas; gire la maqueta y vea cada componente y sus conexiones.</p></div>
       <div class="sim" id="sim">
         <div class="poster" style="background-image:url(img/01_general.webp)">
           <button type="button" id="simLoad">
@@ -227,7 +227,8 @@ footer b{color:var(--fg)}
       <div class="grid2">
         <div class="prose">
           <p>El control de acceso con llaves físicas tiene problemas conocidos: las llaves se copian, se pierden y no dejan registro de quién entró. La identificación por radiofrecuencia (RFID) resuelve parte de esto: cada tarjeta lleva un identificador único (UID) que un lector obtiene sin contacto, en una fracción de segundo.</p>
-          <p>Este proyecto implementa ese principio a escala. La maqueta es una pared con una puerta accionada por un servomotor. Al acercar una tarjeta al lector RC522, el Arduino UNO compara su UID con el registrado: si coincide, enciende el LED verde, abre la puerta, la mantiene abierta tres segundos y la cierra; si no, enciende el LED rojo y emite tres tonos de alerta.</p>
+          <p>Este proyecto implementa ese principio a escala. La maqueta es una pared con una puerta accionada por un servomotor. Al acercar una tarjeta al lector RC522, el Arduino UNO busca su UID entre las tarjetas guardadas en su memoria EEPROM: si está, enciende el LED verde, abre la puerta, la mantiene abierta tres segundos y la cierra; si no, enciende el LED rojo y emite tres tonos de alerta.</p>
+          <p>Las tarjetas se registran sin volver a programar la placa: se acerca la tarjeta maestra y luego la tarjeta que se quiere añadir o borrar. La lista se conserva aunque se desconecte la alimentación.</p>
         </div>
         <div class="card">
           <h3>Objetivo general</h3>
@@ -235,7 +236,8 @@ footer b{color:var(--fg)}
           <h3 style="margin-top:18px">Objetivos específicos</h3>
           <ul class="clean">
             <li>Leer el UID de tarjetas de 13,56 MHz con el módulo RC522 por bus SPI.</li>
-            <li>Validar el UID contra una tarjeta registrada en el microcontrolador.</li>
+            <li>Validar el UID contra una lista de tarjetas guardada en la EEPROM del microcontrolador.</li>
+            <li>Registrar y borrar tarjetas con una tarjeta maestra, sin reprogramar la placa.</li>
             <li>Accionar la puerta con un servomotor SG90 con movimiento suave.</li>
             <li>Indicar el resultado con LEDs y un buzzer, e informarlo por el Monitor serie.</li>
             <li>Alimentar todo el circuito desde el puerto USB del computador, sin fuente externa.</li>
@@ -278,9 +280,10 @@ footer b{color:var(--fg)}
       </div>
       <ol class="steps">
         <li>Se acerca una tarjeta al lector RC522, que detecta su presencia y lee su identificador único (UID) de 4 bytes.</li>
-        <li>El Arduino compara el UID con el registrado en el programa y escribe el resultado en el Monitor serie a 9600 baudios.</li>
+        <li>El Arduino busca el UID en la lista guardada en su EEPROM y escribe el resultado en el Monitor serie a 9600 baudios.</li>
         <li><b>Autorizada:</b> se enciende el LED verde y el servo gira de 107° a 1°. La puerta abre en unos 1,6 s, queda abierta 3 s y cierra en unos 3,2 s.</li>
         <li><b>No autorizada:</b> se enciende el LED rojo y el buzzer emite tres tonos de 2 kHz. La puerta permanece cerrada.</li>
+        <li><b>Tarjeta maestra:</b> no abre la puerta; enciende los dos LEDs y activa el modo registro durante 10 s. La siguiente tarjeta se añade (LED verde y dos pitidos) o, si ya estaba, se borra (LED rojo y un pitido largo). La primera tarjeta nueva que se acerca con la memoria vacía queda como maestra.</li>
         <li>El servo avanza grado a grado (15 ms por grado al abrir y 30 ms al cerrar), así la puerta no golpea el marco.</li>
         <li>Cada segundo el programa comprueba que el lector responde. Si se reinició por un contacto flojo o una caída de tensión, lo vuelve a iniciar solo.</li>
       </ol>
@@ -296,7 +299,7 @@ footer b{color:var(--fg)}
           <tbody>
             <tr><td class="c">1</td><td>Arduino UNO R3</td><td>Microcontrolador ATmega328P (5 V, 16 MHz). Ejecuta el programa y controla todo el sistema.</td></tr>
             <tr><td class="c">1</td><td>Módulo lector RFID RC522</td><td>Lee tarjetas de 13,56 MHz. Se comunica por SPI y se alimenta a 3,3 V.</td></tr>
-            <tr><td class="c">2</td><td>Tarjetas o llaveros RFID</td><td>Una registrada (UID <code>7A EE F2 06</code>) y otra sin registrar, para las dos pruebas.</td></tr>
+            <tr><td class="c">3</td><td>Tarjetas o llaveros RFID MIFARE</td><td>Una maestra para registrar o borrar tarjetas, una registrada (UID <code>7A EE F2 06</code>) y otra para probar el registro y el acceso denegado.</td></tr>
             <tr><td class="c">1</td><td>Servomotor SG90</td><td>Abre y cierra la puerta. Señal en el pin D5.</td></tr>
             <tr><td class="c">1</td><td>LED verde 5 mm + resistencia 220 Ω</td><td>Indica acceso autorizado (D7).</td></tr>
             <tr><td class="c">1</td><td>LED rojo 5 mm + resistencia 220 Ω</td><td>Indica acceso denegado (D8).</td></tr>
@@ -419,7 +422,7 @@ footer b{color:var(--fg)}
       <div class="sec-head"><span class="num">08</span><h2>Resultados y conclusiones</h2></div>
       <div class="results">
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
-          <p><b>Identificación correcta.</b> La tarjeta registrada (UID <code>7A EE F2 06</code>) abre la puerta y la tarjeta sin registrar es rechazada con la alerta sonora y visual.</p></div>
+          <p><b>Identificación correcta.</b> La tarjeta registrada (UID <code>7A EE F2 06</code>) abre la puerta y la tarjeta sin registrar es rechazada con la alerta sonora y visual. Con la tarjeta maestra se añaden y se borran tarjetas en la propia maqueta, y la lista se conserva en la EEPROM al desconectar la placa.</p></div>
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
           <p><b>Movimiento calibrado.</b> El ángulo de cierre (107°) y el de apertura (1°) se ajustaron sobre la maqueta real desde el Monitor serie, sin volver a programar la placa en cada prueba.</p></div>
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
@@ -429,7 +432,7 @@ footer b{color:var(--fg)}
       </div>
       <div class="prose" style="margin-top:28px">
         <p>El prototipo demuestra que, con componentes de bajo costo, es posible construir un control de acceso confiable que identifica usuarios sin contacto y acciona un mecanismo físico. Los problemas encontrados en el montaje, como las lecturas perdidas por contactos flojos, se resolvieron con decisiones de diseño concretas: supervisión del lector por software y un movimiento gradual del servo, todo con la alimentación del puerto USB.</p>
-        <p class="muted">Como trabajo futuro, el sistema podría registrar varias tarjetas, guardar un historial de accesos con fecha y hora, o reemplazar el servo por una cerradura electromagnética para una puerta real.</p>
+        <p class="muted">Como trabajo futuro, el sistema podría guardar un historial de accesos con fecha y hora, o reemplazar el servo por una cerradura electromagnética para una puerta real.</p>
       </div>
     </div>
   </section>

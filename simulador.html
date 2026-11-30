@@ -76,6 +76,11 @@ h1{font:700 22px/1.15 var(--f-display);margin:6px 0 0;text-wrap:balance}
 .btn.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
 .btn.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
 .btn svg{flex:none}
+.btn small{display:block;font:400 11px var(--f-mono);opacity:.85;margin-top:2px}
+.btn.master{grid-column:1/-1;border-color:#d9a400;color:#b58300;background:rgba(245,197,24,.14)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .btn.master{color:#f5c518} }
+:root[data-theme="dark"] .btn.master{color:#f5c518}
+.btn.master.on{background:rgba(245,197,24,.32)}
 .sound{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font:400 12px var(--f-mono);color:var(--muted)}
 section{padding:14px 18px;border-bottom:1px solid var(--line)}
 section:last-child{border-bottom:0}
@@ -150,10 +155,13 @@ pre.code{font:400 11px/1.5 var(--f-mono);background:#0b0f14;color:#d6e2f0;border
     <div class="actions">
       <button class="btn ok" id="btnOk" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-        Tarjeta autorizada</button>
+        <span>Tarjeta de acceso<small id="stOk">registrada · abre</small></span></button>
       <button class="btn bad" id="btnBad" type="button">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        Tarjeta no autorizada</button>
+        <span>Tarjeta de visitante<small id="stBad">no registrada</small></span></button>
+      <button class="btn master" id="btnMaster" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></svg>
+        <span>Tarjeta maestra<small id="stMaster">registra o borra la siguiente tarjeta</small></span></button>
       <label class="sound" for="snd"><span>Sonido del buzzer y el servo</span><input type="checkbox" id="snd" checked></label>
     </div>
 
@@ -173,11 +181,14 @@ pre.code{font:400 11px/1.5 var(--f-mono);background:#0b0f14;color:#d6e2f0;border
       <ol class="steps" id="steps">
         <li>Se acerca una tarjeta RFID al lector.</li>
         <li>El RC522 detecta la tarjeta y lee su UID.</li>
-        <li>El Arduino compara el UID con la lista autorizada.</li>
+        <li>El Arduino busca el UID en la lista guardada en la EEPROM.</li>
         <li class="g">Válida: LED verde ON y el servo abre la puerta (107° → 1°).</li>
         <li class="g">La puerta permanece abierta 3 segundos.</li>
         <li class="g">La puerta se cierra sola, más despacio.</li>
         <li class="r">No válida: LED rojo ON, suena el buzzer y la puerta sigue cerrada.</li>
+        <li>Maestra: no abre; LED verde y rojo ON, modo registro durante 10 s.</li>
+        <li class="g">Tarjeta nueva: se registra (LED verde y dos pitidos).</li>
+        <li class="r">Tarjeta ya registrada: se borra (LED rojo y un pitido largo).</li>
       </ol>
     </section>
 
@@ -236,7 +247,7 @@ pre.code{font:400 11px/1.5 var(--f-mono);background:#0b0f14;color:#d6e2f0;border
         <summary>Código Arduino</summary>
         <pre class="code" id="code"></pre>
         <button class="chip copy" id="copyBtn" type="button">Copiar código</button>
-        <p class="note">Librerías: MFRC522 (de miguelbalboa) y Servo. Es el código que corre en la maqueta. Para otra tarjeta, lee su UID en el Monitor serie y cámbialo en uidAutorizado[].</p>
+        <p class="note">Librerías: MFRC522 (de miguelbalboa) y Servo. Es el código que corre en la maqueta. Las tarjetas se guardan en la EEPROM: para registrar o borrar una, acerca la maestra y luego esa tarjeta. En el Monitor serie, <code>lista</code> muestra las tarjetas y <code>borrar</code> vacía la memoria.</p>
       </details>
     </section>
   </aside>
@@ -252,6 +263,7 @@ pre.code{font:400 11px/1.5 var(--f-mono);background:#0b0f14;color:#d6e2f0;border
 const CODE = `#include <SPI.h>
 #include <MFRC522.h>
 #include <Servo.h>
+#include <EEPROM.h>
 
 #define SS_PIN     10
 #define RST_PIN     9
@@ -277,11 +289,28 @@ const CODE = `#include <SPI.h>
 #define MS_ABRIR   15     // 90 grados en 1,4 s aprox.
 #define MS_CERRAR  30     // 90 grados en 2,7 s aprox.
 
+// ---------------------------------------------------------------------------
+// TARJETA MAESTRA
+// Las tarjetas se guardan en la EEPROM (memoria del Arduino que no se borra al
+// desconectarlo). Primera vez: la primera tarjeta NO registrada que se pase se
+// guarda como maestra. Después: pasar la maestra y luego otra tarjeta la añade
+// (si no estaba) o la borra (si ya estaba). La maestra no abre la puerta.
+// Monitor Serie: "lista" muestra las tarjetas; "borrar" lo deja todo vacío.
+// ---------------------------------------------------------------------------
+#define FIRMA          0xA5   // marca que dice "la EEPROM ya está preparada"
+#define DIR_FIRMA      0
+#define DIR_HAY_MAESTRA 1
+#define DIR_MAESTRA    2      // 4 bytes
+#define DIR_CANTIDAD   6
+#define DIR_TARJETAS   7      // 4 bytes por tarjeta
+#define MAX_TARJETAS   20
+#define TIEMPO_REGISTRO 10000 // ms que espera el modo registro
+
 MFRC522 rfid(SS_PIN, RST_PIN);
 Servo puerta;
 
-// UID de la tarjeta autorizada (ejemplo)
-byte uidAutorizado[4] = {0x7A, 0xEE, 0xF2, 0x06};
+// Tarjeta que ya funcionaba: queda guardada como tarjeta normal al preparar la EEPROM
+byte uidInicial[4] = {0x7A, 0xEE, 0xF2, 0x06};
 
 // Mueve el servo grado a grado para que la puerta no dé el golpe
 void mover(int destino, int msPorGrado) {
@@ -296,25 +325,125 @@ void mover(int destino, int msPorGrado) {
 void cerrar() { mover(ANGULO_CERRADA, MS_CERRAR); }
 void abrir()  { mover(ANGULO_ABIERTA, MS_ABRIR); }
 
-bool esAutorizada() {
+// ---------- Memoria de tarjetas ----------
+
+// Compara el UID leído con 4 bytes guardados en la EEPROM a partir de 'dir'
+bool uidIgual(int dir) {
   if (rfid.uid.size != 4) return false;
   for (byte i = 0; i < 4; i++)
-    if (rfid.uid.uidByte[i] != uidAutorizado[i]) return false;
+    if (EEPROM.read(dir + i) != rfid.uid.uidByte[i]) return false;
   return true;
 }
 
-void setup() {
-  Serial.begin(9600);
-  SPI.begin();
-  rfid.PCD_Init();
-  pinMode(LED_VERDE, OUTPUT);
-  pinMode(LED_ROJO, OUTPUT);
-  pinMode(BUZZER, OUTPUT);
-  puerta.write(ANGULO_CERRADA);   // arranca cerrada
-  puerta.attach(SERVO_PIN);
-  Serial.println("Sistema listo. Esperando tarjeta...");
-  Serial.println("(Calibrar: escribe un angulo de 0 a 180 y Enter)");
+void escribirUid(int dir, const byte *uid) {
+  for (byte i = 0; i < 4; i++) EEPROM.update(dir + i, uid[i]);
 }
+
+bool hayMaestra() { return EEPROM.read(DIR_HAY_MAESTRA) == 1; }
+bool esMaestra()  { return hayMaestra() && uidIgual(DIR_MAESTRA); }
+byte cantidad()   { return EEPROM.read(DIR_CANTIDAD); }
+
+// Devuelve la posición de la tarjeta leída en la lista, o -1 si no está
+int buscarTarjeta() {
+  for (byte i = 0; i < cantidad(); i++)
+    if (uidIgual(DIR_TARJETAS + i * 4)) return i;
+  return -1;
+}
+
+bool esAutorizada() { return buscarTarjeta() >= 0; }
+
+bool agregarTarjeta() {
+  byte n = cantidad();
+  if (n >= MAX_TARJETAS) return false;
+  escribirUid(DIR_TARJETAS + n * 4, rfid.uid.uidByte);
+  EEPROM.update(DIR_CANTIDAD, n + 1);
+  return true;
+}
+
+// Borra la tarjeta 'pos' moviendo la última a su hueco
+void quitarTarjeta(int pos) {
+  byte n = cantidad();
+  int ultima = DIR_TARJETAS + (n - 1) * 4;
+  for (byte i = 0; i < 4; i++)
+    EEPROM.update(DIR_TARJETAS + pos * 4 + i, EEPROM.read(ultima + i));
+  EEPROM.update(DIR_CANTIDAD, n - 1);
+}
+
+void guardarMaestra() {
+  escribirUid(DIR_MAESTRA, rfid.uid.uidByte);
+  EEPROM.update(DIR_HAY_MAESTRA, 1);
+}
+
+// Deja la EEPROM como nueva: sin maestra y solo con la tarjeta inicial
+void prepararMemoria() {
+  EEPROM.update(DIR_FIRMA, FIRMA);
+  EEPROM.update(DIR_HAY_MAESTRA, 0);
+  escribirUid(DIR_TARJETAS, uidInicial);
+  EEPROM.update(DIR_CANTIDAD, 1);
+}
+
+void iniciarMemoria() {
+  if (EEPROM.read(DIR_FIRMA) != FIRMA || cantidad() > MAX_TARJETAS) prepararMemoria();
+}
+
+void imprimirUid(int dir) {
+  for (byte i = 0; i < 4; i++) {
+    byte b = EEPROM.read(dir + i);
+    Serial.print(b < 0x10 ? " 0" : " ");
+    Serial.print(b, HEX);
+  }
+  Serial.println();
+}
+
+void mostrarLista() {
+  Serial.print("Maestra:");
+  if (hayMaestra()) imprimirUid(DIR_MAESTRA);
+  else Serial.println(" (ninguna: la proxima tarjeta nueva sera la maestra)");
+  Serial.print("Tarjetas registradas: ");
+  Serial.println(cantidad());
+  for (byte i = 0; i < cantidad(); i++) {
+    Serial.print("  ");
+    Serial.print(i + 1);
+    Serial.print(":");
+    imprimirUid(DIR_TARJETAS + i * 4);
+  }
+}
+
+// ---------- Señales (mismos LED y buzzer) ----------
+
+void senalMaestraNueva() {
+  for (byte i = 0; i < 3; i++) {
+    digitalWrite(LED_VERDE, HIGH); digitalWrite(LED_ROJO, HIGH);
+    tone(BUZZER, 1500, 120);
+    delay(200);
+    digitalWrite(LED_VERDE, LOW); digitalWrite(LED_ROJO, LOW);
+    delay(200);
+  }
+}
+
+void senalAgregada() {
+  digitalWrite(LED_VERDE, HIGH);
+  tone(BUZZER, 2500, 100); delay(180);
+  tone(BUZZER, 2500, 100); delay(180);
+  delay(800);
+  digitalWrite(LED_VERDE, LOW);
+}
+
+void senalBorrada() {
+  digitalWrite(LED_ROJO, HIGH);
+  tone(BUZZER, 600, 700);
+  delay(1200);
+  digitalWrite(LED_ROJO, LOW);
+}
+
+void senalError() {   // lista llena o tarjeta no compatible
+  for (byte i = 0; i < 5; i++) {
+    digitalWrite(LED_ROJO, HIGH); tone(BUZZER, 2000, 60); delay(100);
+    digitalWrite(LED_ROJO, LOW);  delay(100);
+  }
+}
+
+// ---------- Lector ----------
 
 // Si el lector se reinicia (cable flojo o bajón de corriente) la antena queda
 // apagada y no vuelve a leer: se revisa cada segundo y se enciende otra vez
@@ -332,16 +461,111 @@ void revisarLector() {
   }
 }
 
-// Calibración: un número de 0 a 180 escrito en el Monitor Serie mueve el servo ahí
+// Deja la tarjeta en reposo: no se vuelve a leer hasta que se retire y se acerque otra vez
+void soltarTarjeta() {
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+}
+
+void imprimirUidLeido() {
+  Serial.print("UID:");
+  for (byte i = 0; i < rfid.uid.size; i++) {
+    Serial.print(rfid.uid.uidByte[i] < 0x10 ? " 0" : " ");
+    Serial.print(rfid.uid.uidByte[i], HEX);
+  }
+  Serial.println();
+}
+
+// Se entra pasando la maestra. La siguiente tarjeta se añade o se borra.
+void modoRegistro() {
+  Serial.println("MODO REGISTRO: pasa la tarjeta a anadir o borrar (10 s)");
+  soltarTarjeta();
+  digitalWrite(LED_VERDE, HIGH);
+  digitalWrite(LED_ROJO, HIGH);
+  tone(BUZZER, 1500, 150);
+
+  unsigned long inicio = millis();
+  bool leida = false;
+  while (millis() - inicio < TIEMPO_REGISTRO) {
+    revisarLector();
+    if (rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) { leida = true; break; }
+  }
+  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_ROJO, LOW);
+
+  if (!leida) {
+    Serial.println("Tiempo agotado: sin cambios");
+    tone(BUZZER, 800, 200);
+    return;
+  }
+
+  imprimirUidLeido();
+  if (esMaestra()) {
+    Serial.println("Maestra otra vez: sin cambios");
+    tone(BUZZER, 800, 200);
+    delay(500);
+  } else if (rfid.uid.size != 4) {
+    Serial.println("Tarjeta no compatible (UID de 4 bytes): no se guarda");
+    senalError();
+  } else {
+    int pos = buscarTarjeta();
+    if (pos >= 0) {
+      quitarTarjeta(pos);
+      Serial.println("TARJETA BORRADA");
+      senalBorrada();
+    } else if (agregarTarjeta()) {
+      Serial.println("TARJETA REGISTRADA");
+      senalAgregada();
+    } else {
+      Serial.println("LISTA LLENA: borra alguna tarjeta antes");
+      senalError();
+    }
+  }
+  soltarTarjeta();
+}
+
+// ---------- Monitor Serie ----------
+
+// Un número de 0 a 180 mueve el servo ahí (calibración); "lista" y "borrar" son comandos
 void revisarCalibracion() {
   if (!Serial.available()) return;
-  int angulo = Serial.parseInt();
-  while (Serial.available()) Serial.read();   // descarta el Enter
+  String linea = Serial.readStringUntil('\\n');
+  linea.trim();
+  linea.toLowerCase();
+  if (linea.length() == 0) return;
+
+  if (linea == "lista") { mostrarLista(); return; }
+  if (linea == "borrar") {
+    prepararMemoria();
+    Serial.println("Memoria borrada. La proxima tarjeta nueva sera la maestra.");
+    mostrarLista();
+    return;
+  }
+
+  for (unsigned int i = 0; i < linea.length(); i++)
+    if (!isDigit(linea[i])) { Serial.println("Comando no valido (usa un angulo, lista o borrar)"); return; }
+  int angulo = linea.toInt();
   if (angulo < 0 || angulo > 180) return;
   mover(angulo, MS_CERRAR);
   Serial.print("Servo en ");
   Serial.print(angulo);
   Serial.println(" grados");
+}
+
+void setup() {
+  Serial.begin(9600);
+  Serial.setTimeout(50);
+  SPI.begin();
+  rfid.PCD_Init();
+  pinMode(LED_VERDE, OUTPUT);
+  pinMode(LED_ROJO, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  puerta.write(ANGULO_CERRADA);   // arranca cerrada
+  puerta.attach(SERVO_PIN);
+  iniciarMemoria();
+  Serial.println("Sistema listo. Esperando tarjeta...");
+  Serial.println("(Calibrar: escribe un angulo de 0 a 180 y Enter. Comandos: lista, borrar)");
+  mostrarLista();
 }
 
 void loop() {
@@ -350,12 +574,21 @@ void loop() {
   if (!rfid.PICC_IsNewCardPresent()) return;
   if (!rfid.PICC_ReadCardSerial()) return;
 
-  Serial.print("UID:");
-  for (byte i = 0; i < rfid.uid.size; i++) {
-    Serial.print(rfid.uid.uidByte[i] < 0x10 ? " 0" : " ");
-    Serial.print(rfid.uid.uidByte[i], HEX);
+  imprimirUidLeido();
+
+  // Primera vez: la primera tarjeta nueva se vuelve la maestra
+  if (!hayMaestra() && rfid.uid.size == 4 && !esAutorizada()) {
+    guardarMaestra();
+    Serial.println("TARJETA MAESTRA GUARDADA");
+    senalMaestraNueva();
+    soltarTarjeta();
+    return;
   }
-  Serial.println();
+
+  if (esMaestra()) {
+    modoRegistro();
+    return;
+  }
 
   if (esAutorizada()) {
     Serial.println("ACCESO AUTORIZADO");
@@ -375,8 +608,7 @@ void loop() {
     delay(1000);
     digitalWrite(LED_ROJO, LOW);
   }
-  rfid.PICC_HaltA();
-  rfid.PCD_StopCrypto1();
+  soltarTarjeta();
 }`;
 document.getElementById('code').textContent = CODE;
 document.getElementById('copyBtn').addEventListener('click', e => {
@@ -894,35 +1126,42 @@ mk(B(.9, .8, 1.0), std('#9aa1ab', .4, .3), usbP.x, usbP.y, usbP.z - .45);
 tube([V(usbP.x, usbP.y, usbP.z - .95), V(usbP.x, usbP.y - .1, -12.4), V(usbP.x - .2, -.6, -13.1), V(usbP.x - .8, -1.72, -14.5), V(10, -1.72, -19), V(2, -1.72, -26)], '#3a3f47', .11);
 
 /* ---------- Bandeja y tarjetas RFID ---------- */
+const UIDS = { ok: '7A EE F2 06', bad: '7B 12 E0 55', master: '4D 91 0C 3B' };   // maestra y visitante: UID de ejemplo
 mk(B(9.2, .2, 12), MAT.white, -15.4, .1, 4.6);
 for (const [w, d, x, z] of [[9.2, .15, -15.4, -1.32], [9.2, .15, -15.4, 10.52], [.15, 12, -19.92, 4.6]]) mk(B(w, .35, d), MAT.white, x, .3, z);
-function cardTex(kind){
+function cardTex(kind, reg){
   return canvasTex(856, 540, (g, w, h) => {
     const r = 46; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.clip();
     if (kind === 'ok') { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2a6cf0'); gr.addColorStop(1, '#0b2a6b'); g.fillStyle = gr; }
+    else if (kind === 'master') { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2b2f38'); gr.addColorStop(1, '#0d0f14'); g.fillStyle = gr; }
     else { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f1f3f6'); gr.addColorStop(1, '#c9cfd8'); g.fillStyle = gr; }
     g.fillRect(0, 0, w, h);
-    const ink = kind === 'ok' ? '#ffffff' : '#1a2230';
-    g.strokeStyle = kind === 'ok' ? 'rgba(255,255,255,.35)' : 'rgba(26,34,48,.25)'; g.lineWidth = 10; g.lineCap = 'round';
+    const dark = kind !== 'bad', ink = kind === 'master' ? '#f5c518' : dark ? '#ffffff' : '#1a2230';
+    g.strokeStyle = kind === 'master' ? 'rgba(245,197,24,.45)' : dark ? 'rgba(255,255,255,.35)' : 'rgba(26,34,48,.25)'; g.lineWidth = 10; g.lineCap = 'round';
     for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(720, 120, 30 + i * 30, -Math.PI / 3, Math.PI / 3); g.stroke(); }
     g.fillStyle = ink; g.font = '600 34px "IBM Plex Mono", monospace'; g.fillText('MIFARE 13,56 MHz', 56, 90);
-    g.font = '700 74px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'ok' ? 'TARJETA DE ACCESO' : 'VISITANTE', 56, 230);
-    g.font = '500 40px "IBM Plex Mono", monospace'; g.fillText(kind === 'ok' ? 'UID 7A EE F2 06' : 'UID 7B 12 E0 55', 56, 320);
-    g.fillStyle = kind === 'ok' ? '#2fd27f' : '#cc2b2b'; g.beginPath(); g.arc(80, 440, 22, 0, 7); g.fill();
-    g.fillStyle = ink; g.font = '700 42px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'ok' ? 'AUTORIZADA' : 'NO REGISTRADA', 120, 455);
+    g.font = '700 74px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'ok' ? 'TARJETA DE ACCESO' : kind === 'master' ? 'TARJETA MAESTRA' : 'VISITANTE', 56, 230);
+    g.font = '500 40px "IBM Plex Mono", monospace'; g.fillText('UID ' + UIDS[kind], 56, 320);
+    g.fillStyle = kind === 'master' ? '#f5c518' : reg ? '#2fd27f' : '#cc2b2b'; g.beginPath(); g.arc(80, 440, 22, 0, 7); g.fill();
+    g.fillStyle = ink; g.font = '700 42px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'master' ? 'SOLO REGISTRA' : reg ? 'REGISTRADA' : 'NO REGISTRADA', 120, 455);
   });
 }
-function makeCard(kind, rest){
-  const front = new THREE.MeshPhysicalMaterial({ map: cardTex(kind), roughness: .3, clearcoat: .8 });
-  const edge = std(kind === 'ok' ? '#123b9a' : '#d5dae2', .4);
+function makeCard(kind, rest, reg, euler){
+  const front = new THREE.MeshPhysicalMaterial({ map: cardTex(kind, reg), roughness: .3, clearcoat: .8 });
+  const edge = std(kind === 'ok' ? '#123b9a' : kind === 'master' ? '#b58300' : '#d5dae2', .4);
   const back = std('#f4f5f7', .5);
   const m = new THREE.Mesh(B(8.56, 5.4, .08), [edge, edge, edge, edge, front, back]);
   m.castShadow = true; m.receiveShadow = true;
-  m.position.copy(rest); m.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  m.position.copy(rest); m.quaternion.setFromEuler(euler || new THREE.Euler(-Math.PI / 2, 0, 0));
   scene.add(m);
-  return { m, rest: rest.clone(), restQ: m.quaternion.clone() };
+  return { m, front, rest: rest.clone(), restQ: m.quaternion.clone() };
 }
-const cardA = makeCard('ok', V(-15.4, .25, 1.6)), cardB = makeCard('bad', V(-15.4, .25, 7.4));
+function setCardTex(card, kind, reg){ const old = card.front.map; card.front.map = cardTex(kind, reg); card.front.needsUpdate = true; if (old) old.dispose(); dirty = 2; }
+const cardA = makeCard('ok', V(-15.4, .25, 1.6), true), cardB = makeCard('bad', V(-15.4, .25, 7.4), false);
+// Tarjeta maestra: bandeja propia entre la entrada y la protoboard
+mk(B(6.4, .2, 9.6), MAT.white, 9.1, .1, 6.6);
+for (const [w, d, x, z] of [[6.4, .15, 9.1, 1.87], [6.4, .15, 9.1, 11.33], [.15, 9.6, 5.97, 6.6], [.15, 9.6, 12.23, 6.6]]) mk(B(w, .35, d), MAT.white, x, .3, z);
+const cardM = makeCard('master', V(9.1, .25, 6.6), false, new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2));
 
 /* ---------- Efectos ---------- */
 function ringSet(n, r0, r1, hex){
@@ -981,11 +1220,12 @@ const COMPS = [
   { name: 'LED verde', spec: 'D7 · resistencia 220 Ω', at: ledG.pos.clone().add(V(0, 1.3, 0)), view: [[21, 7, 6], [14.6, 1.5, 2.3]] },
   { name: 'LED rojo', spec: 'D8 · resistencia 220 Ω', at: ledR.pos.clone().add(V(0, 1.3, 0)), view: [[21, 7, 7.5], [14.6, 1.5, 3.4]] },
   { name: 'Buzzer', spec: 'D4 · pasivo, tone() 2 kHz', at: bzC.clone().add(V(0, 2.2, 0)), view: [[21, 7, 9.5], [14.6, 1.5, 4.9]] },
-  { name: 'Tarjetas RFID', spec: 'Autorizada y no registrada', at: V(-15.4, 1.6, 4.6), view: [[-12, 18, 20], [-15.4, 0, 4.5]] },
+  { name: 'Tarjetas RFID', spec: 'Acceso, visitante y maestra', at: V(-15.4, 1.6, 4.6), view: [[-12, 18, 20], [-15.4, 0, 4.5]] },
   { name: 'Canaleta de cables', spec: 'Lleva el cable del servo', at: V(-2.5, 1.3, -1.0), view: [[0, 9, 12], [0, .5, -1.5]] },
 ];
 const tags = COMPS.map(c => tag(c.name, c.at));
 tags.push(tag('Base MDF 40 × 25 cm', V(-12, .4, 12.3)));
+tags.push(tag('Tarjeta maestra', V(9.1, 1.2, 6.6)));
 tags.push(tag('USB → PC (alimentación)', V(12.5, 0, -15.5)));
 const compsEl = document.getElementById('comps');
 COMPS.forEach(c => {
@@ -1102,13 +1342,40 @@ function flyCard(card, toReader){
   return push(READ_POS, P0).then(fly);
 }
 
-let busy = false;
-const btnOk = $('btnOk'), btnBad = $('btnBad');
-async function run(ok){
-  if (busy) return; busy = true; btnOk.disabled = btnBad.disabled = true;
+const NAMES = { ok: 'Tarjeta de acceso', bad: 'Tarjeta de visitante', master: 'Tarjeta maestra' };
+const reg = { ok: true, bad: false };   // lo que guarda la EEPROM en esta demo
+let busy = false, regMode = false, regTimer = 0;
+const btnOk = $('btnOk'), btnBad = $('btnBad'), btnMaster = $('btnMaster');
+function setBusy(b){ busy = b; btnOk.disabled = btnBad.disabled = btnMaster.disabled = b; }
+function paintCards(){
+  for (const [k, btn, card, lbl] of [['ok', btnOk, cardA, 'stOk'], ['bad', btnBad, cardB, 'stBad']]) {
+    btn.className = 'btn ' + (reg[k] ? 'ok' : 'bad');
+    btn.querySelector('svg').innerHTML = reg[k] ? '<path d="M20 6 9 17l-5-5"/>' : '<path d="M18 6 6 18M6 6l12 12"/>';
+    $(lbl).textContent = reg[k] ? 'registrada · abre' : 'no registrada';
+    setCardTex(card, k, reg[k]);
+  }
+}
+function setIdle(){ setSteps([]); setBanner('', 'LISTO · ACERQUE UNA TARJETA', 'Lector RC522 esperando tarjeta'); }
+function stopRegTimer(){ clearInterval(regTimer); regTimer = 0; $('count').hidden = true; }
+function exitReg(){
+  regMode = false; stopRegTimer(); setGreen(false); setRed(false);
+  btnMaster.classList.remove('on'); $('stMaster').textContent = 'registra o borra la siguiente tarjeta';
+}
+function startRegTimer(){
+  const cnt = $('count'), bar = $('countBar'), t0 = performance.now(); cnt.hidden = false;
+  regTimer = setInterval(() => {
+    const k = (performance.now() - t0) / 10000;
+    bar.style.width = Math.max(0, 100 - k * 100) + '%';
+    bannerSub.textContent = 'Acerque la tarjeta a añadir o borrar · ' + Math.max(0, Math.ceil(10 - k * 10)) + ' s';
+    if (k >= 1 && !busy) { exitReg(); log('Tiempo agotado: sin cambios', 'd'); beep(800, .2, 'sine', .05); setIdle(); }
+  }, 100);
+}
+async function run(kind){
+  if (busy) return; setBusy(true);
   if (sndOn()) audio();
-  const card = ok ? cardA : cardB, uid = ok ? '7A EE F2 06' : '7B 12 E0 55';
-  setSteps([1]); setBanner('busy', 'PRESENTANDO TARJETA', ok ? 'Tarjeta de acceso' : 'Tarjeta de visitante');
+  const wasReg = regMode; if (wasReg) stopRegTimer();
+  const card = kind === 'ok' ? cardA : kind === 'bad' ? cardB : cardM, uid = UIDS[kind];
+  setSteps([1]); setBanner('busy', 'PRESENTANDO TARJETA', NAMES[kind]);
   await flyCard(card, true);
   setSteps([2]); setBanner('busy', 'LEYENDO TARJETA', 'RC522 · 13,56 MHz'); st.scan = true; st.scanT = 0;
   log('[RC522] Tarjeta detectada', 'b'); beep(1500, .06, 'sine', .04);
@@ -1118,7 +1385,31 @@ async function run(ok){
   log('UID: ' + uid);
   ledL.emissiveIntensity = 2.5; await wait(250); ledL.emissiveIntensity = 0; await wait(150); ledL.emissiveIntensity = 2.5; await wait(250); ledL.emissiveIntensity = 0;
   const back = flyCard(card, false);
-  if (ok) {
+  if (wasReg) {
+    exitReg();
+    if (kind === 'master') {
+      setSteps([8]); setBanner('', 'SALIENDO DEL REGISTRO', 'Maestra otra vez · sin cambios');
+      log('Maestra otra vez: sin cambios', 'd'); beep(800, .2, 'sine', .05);
+      await wait(1000);
+    } else if (reg[kind]) {
+      reg[kind] = false; paintCards();
+      setSteps([10]); setRed(true); setBanner('bad', 'TARJETA BORRADA', NAMES[kind] + ' ya no abre la puerta');
+      log('TARJETA BORRADA', 'r'); beep(600, .7, 'square', .05);
+      await wait(1500); setRed(false);
+    } else {
+      reg[kind] = true; paintCards();
+      setSteps([9]); setGreen(true); setBanner('ok', 'TARJETA REGISTRADA', NAMES[kind] + ' ya abre la puerta');
+      log('TARJETA REGISTRADA'); beep(2500, .1, 'sine', .05); beep(2500, .1, 'sine', .05, .18);
+      await wait(1500); setGreen(false);
+    }
+  } else if (kind === 'master') {
+    regMode = true; setSteps([8]); setGreen(true); setRed(true);
+    btnMaster.classList.add('on'); $('stMaster').textContent = 'otra vez = salir sin cambios';
+    setBanner('busy', 'MODO REGISTRO', 'Acerque la tarjeta a añadir o borrar · 10 s');
+    log('MODO REGISTRO: pasa la tarjeta a anadir o borrar (10 s)', 'b'); beep(1500, .15, 'sine', .05);
+    await back; setBusy(false); startRegTimer();
+    return;
+  } else if (reg[kind]) {
     setSteps([4]); setGreen(true); setBanner('ok', 'ACCESO AUTORIZADO', 'Servo D5 abriendo la puerta');
     log('ACCESO AUTORIZADO'); log('abrir();  // 107° → 1°', 'd');
     beep(1800, .12, 'sine', .05); beep(2400, .16, 'sine', .05, .14); whir(1.3);
@@ -1138,11 +1429,11 @@ async function run(ok){
     await wait(1500); setRed(false);
   }
   await back;
-  setSteps([]); setBanner('', 'LISTO · ACERQUE UNA TARJETA', 'Lector RC522 esperando tarjeta');
-  busy = false; btnOk.disabled = btnBad.disabled = false;
+  setIdle(); setBusy(false);
 }
-btnOk.addEventListener('click', () => run(true));
-btnBad.addEventListener('click', () => run(false));
+btnOk.addEventListener('click', () => run('ok'));
+btnBad.addEventListener('click', () => run('bad'));
+btnMaster.addEventListener('click', () => run('master'));
 
 /* ---------- Rendimiento: medir y bajar calidad si va lento ---------- */
 let pf = [], lastR = 0, level = 0;
