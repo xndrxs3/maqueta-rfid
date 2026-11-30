@@ -251,39 +251,49 @@ footer b{color:var(--fg)}
     <div class="wrap">
       <div class="sec-head"><span class="num">03</span><h2>Funcionamiento</h2>
         <p class="muted" style="margin:0">El ciclo completo, desde que se acerca una tarjeta hasta que el sistema vuelve a esperar.</p></div>
-      <div class="flow" role="img" aria-label="Diagrama de flujo: se acerca la tarjeta, el RC522 lee el UID y el Arduino lo compara. Si está autorizado, LED verde, la puerta abre de 107 a 1 grados, espera 3 segundos y cierra. Si no, LED rojo y tres tonos a 2 kHz. Luego vuelve a esperar.">
-        <svg viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg">
+      <div class="flow" role="img" aria-label="Diagrama de flujo: se acerca la tarjeta y el RC522 lee el UID. Si es la tarjeta maestra, se activa el modo registro durante 10 segundos y la siguiente tarjeta se añade o se borra. Si no, el Arduino busca el UID en la EEPROM: si está registrado, LED verde, la puerta abre de 107 a 1 grados, espera 3 segundos y cierra; si no, LED rojo y tres tonos a 2 kHz. Luego vuelve a esperar.">
+        <svg viewBox="0 0 980 410" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker>
           </defs>
-          <rect class="bx" x="10" y="110" width="150" height="72" rx="12"/>
-          <text x="85" y="141" text-anchor="middle">Tarjeta</text><text x="85" y="162" text-anchor="middle" class="sm">frente al lector</text>
-          <rect class="bx" x="200" y="110" width="160" height="72" rx="12"/>
-          <text x="280" y="141" text-anchor="middle">RC522 lee el UID</text><text x="280" y="162" text-anchor="middle" class="sm">13,56 MHz · SPI</text>
-          <path class="bx bx-a" d="M480 96 570 146 480 196 390 146z"/>
-          <text x="480" y="142" text-anchor="middle">¿UID</text><text x="480" y="160" text-anchor="middle">registrado?</text>
-          <rect class="bx bx-ok" x="620" y="18" width="200" height="90" rx="12"/>
-          <text x="720" y="48" text-anchor="middle">LED verde · puerta abre</text><text x="720" y="70" text-anchor="middle" class="sm">servo 107° → 1°</text><text x="720" y="90" text-anchor="middle" class="sm">espera 3 s y cierra</text>
-          <rect class="bx bx-bad" x="620" y="190" width="200" height="90" rx="12"/>
-          <text x="720" y="222" text-anchor="middle">LED rojo · buzzer</text><text x="720" y="244" text-anchor="middle" class="sm">3 tonos de 2 kHz</text><text x="720" y="264" text-anchor="middle" class="sm">la puerta sigue cerrada</text>
-          <rect class="bx" x="858" y="110" width="112" height="72" rx="12"/>
-          <text x="914" y="141" text-anchor="middle">Espera</text><text x="914" y="162" text-anchor="middle" class="sm">otra tarjeta</text>
-          <path class="ar" d="M160 146H196" marker-end="url(#a)"/>
-          <path class="ar" d="M360 146H386" marker-end="url(#a)"/>
-          <path class="ar ar-ok" d="M480 96V63H616" marker-end="url(#a)"/>
-          <path class="ar ar-bad" d="M480 196V235H616" marker-end="url(#a)"/>
-          <text class="lbl" x="490" y="56" style="fill:var(--ok)">SÍ</text>
-          <text class="lbl" x="490" y="252" style="fill:var(--bad)">NO</text>
-          <path class="ar" d="M820 63H914V106" marker-end="url(#a)"/>
-          <path class="ar" d="M820 235H914V186" marker-end="url(#a)"/>
+          <rect class="bx" x="10" y="110" width="120" height="72" rx="12"/>
+          <text x="70" y="141" text-anchor="middle">Tarjeta</text><text x="70" y="162" text-anchor="middle" class="sm">al lector</text>
+          <rect class="bx" x="160" y="110" width="140" height="72" rx="12"/>
+          <text x="230" y="141" text-anchor="middle">RC522 lee</text><text x="230" y="162" text-anchor="middle" class="sm">el UID · SPI</text>
+          <path class="bx bx-a" d="M390 96 460 146 390 196 320 146z"/>
+          <text x="390" y="142" text-anchor="middle">¿Es la</text><text x="390" y="160" text-anchor="middle">maestra?</text>
+          <path class="bx bx-a" d="M570 96 640 146 570 196 500 146z"/>
+          <text x="570" y="142" text-anchor="middle">¿UID en la</text><text x="570" y="160" text-anchor="middle">EEPROM?</text>
+          <rect class="bx bx-ok" x="660" y="18" width="180" height="90" rx="12"/>
+          <text x="750" y="48" text-anchor="middle">LED verde · abre</text><text x="750" y="70" text-anchor="middle" class="sm">servo 107° → 1°</text><text x="750" y="90" text-anchor="middle" class="sm">espera 3 s y cierra</text>
+          <rect class="bx bx-bad" x="660" y="190" width="180" height="90" rx="12"/>
+          <text x="750" y="222" text-anchor="middle">LED rojo · buzzer</text><text x="750" y="244" text-anchor="middle" class="sm">3 tonos de 2 kHz</text><text x="750" y="264" text-anchor="middle" class="sm">la puerta sigue cerrada</text>
+          <rect class="bx bx-a" x="210" y="300" width="360" height="100" rx="12"/>
+          <text x="390" y="330" text-anchor="middle">Modo registro · los 2 LEDs encendidos</text><text x="390" y="352" text-anchor="middle" class="sm">10 s para acercar otra tarjeta</text><text x="390" y="372" text-anchor="middle" class="sm">nueva → se añade · ya estaba → se borra</text><text x="390" y="390" text-anchor="middle" class="sm">maestra otra vez o 10 s → sin cambios</text>
+          <rect class="bx" x="868" y="110" width="102" height="72" rx="12"/>
+          <text x="919" y="141" text-anchor="middle">Espera</text><text x="919" y="162" text-anchor="middle" class="sm">otra tarjeta</text>
+          <path class="ar" d="M130 146H156" marker-end="url(#a)"/>
+          <path class="ar" d="M300 146H316" marker-end="url(#a)"/>
+          <path class="ar" d="M460 146H496" marker-end="url(#a)"/>
+          <path class="ar" d="M390 196V296" marker-end="url(#a)"/>
+          <text class="lbl" x="466" y="136">NO</text>
+          <text class="lbl" x="400" y="240" style="fill:var(--accent)">SÍ</text>
+          <path class="ar ar-ok" d="M570 96V63H656" marker-end="url(#a)"/>
+          <path class="ar ar-bad" d="M570 196V235H656" marker-end="url(#a)"/>
+          <text class="lbl" x="580" y="56" style="fill:var(--ok)">SÍ</text>
+          <text class="lbl" x="580" y="252" style="fill:var(--bad)">NO</text>
+          <path class="ar" d="M840 63H919V106" marker-end="url(#a)"/>
+          <path class="ar" d="M840 235H919V186" marker-end="url(#a)"/>
+          <path class="ar" d="M570 350H919V239"/>
         </svg>
       </div>
       <ol class="steps">
         <li>Se acerca una tarjeta al lector RC522, que detecta su presencia y lee su identificador único (UID) de 4 bytes.</li>
-        <li>El Arduino busca el UID en la lista guardada en su EEPROM y escribe el resultado en el Monitor serie a 9600 baudios.</li>
-        <li><b>Autorizada:</b> se enciende el LED verde y el servo gira de 107° a 1°. La puerta abre en unos 1,6 s, queda abierta 3 s y cierra en unos 3,2 s.</li>
-        <li><b>No autorizada:</b> se enciende el LED rojo y el buzzer emite tres tonos de 2 kHz. La puerta permanece cerrada.</li>
-        <li><b>Tarjeta maestra:</b> no abre la puerta; enciende los dos LEDs y activa el modo registro durante 10 s. La siguiente tarjeta se añade (LED verde y dos pitidos) o, si ya estaba, se borra (LED rojo y un pitido largo). La primera tarjeta nueva que se acerca con la memoria vacía queda como maestra.</li>
+        <li>El Arduino comprueba primero si es la tarjeta maestra. Si no lo es, busca el UID en la lista guardada en su EEPROM y escribe el resultado en el Monitor serie a 9600 baudios.</li>
+        <li><b>Registrada:</b> se enciende el LED verde y el servo gira de 107° a 1°. La puerta abre en unos 1,6 s, queda abierta 3 s y cierra en unos 3,2 s.</li>
+        <li><b>No registrada:</b> se enciende el LED rojo y el buzzer emite tres tonos de 2 kHz. La puerta permanece cerrada.</li>
+        <li><b>Tarjeta maestra:</b> no abre la puerta. Enciende los dos LEDs y activa el modo registro durante 10 s: la siguiente tarjeta se añade (LED verde y dos pitidos) o, si ya estaba, se borra (LED rojo y un pitido largo). Si se acerca otra vez la maestra o pasan los 10 s, sale sin cambios.</li>
+        <li>La lista admite hasta 20 tarjetas y se conserva aunque se desconecte la placa. Con la memoria vacía, la primera tarjeta nueva que se acerca queda como maestra.</li>
         <li>El servo avanza grado a grado (15 ms por grado al abrir y 30 ms al cerrar), así la puerta no golpea el marco.</li>
         <li>Cada segundo el programa comprueba que el lector responde. Si se reinició por un contacto flojo o una caída de tensión, lo vuelve a iniciar solo.</li>
       </ol>
