@@ -170,12 +170,12 @@ footer b{color:var(--fg)}
   <div class="wrap">
     <a class="brand" href="#inicio">Control de acceso RFID</a>
     <nav aria-label="Secciones">
+      <a href="#simulador">Simulador</a>
       <a href="#resumen">Resumen</a>
       <a href="#funcionamiento">Funcionamiento</a>
       <a href="#componentes">Componentes</a>
       <a href="#conexiones">Conexiones</a>
       <a href="#galeria">Galería</a>
-      <a href="#simulador">Simulador</a>
       <a href="#codigo">Código</a>
       <a href="#resultados">Resultados</a>
     </nav>
@@ -204,12 +204,26 @@ footer b{color:var(--fg)}
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
         Descargar el código</a>
     </div>
-    <div class="cover"><img src="img/01_general.webp" width="960" height="540" alt="Render de la maqueta completa: pared con puerta, lector RFID a la izquierda, Arduino UNO, protoboard y fuente de 5 V"></div>
   </div>
+
+  <section id="simulador">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">01</span><h2>Simulador 3D</h2>
+        <p class="muted" style="margin:0">Una réplica interactiva del sistema. Pruebe la tarjeta autorizada y la no autorizada, gire la maqueta y vea cada componente y sus conexiones.</p></div>
+      <div class="sim" id="sim">
+        <div class="poster" style="background-image:url(img/01_general.webp)">
+          <button type="button" id="simLoad">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Cargar el simulador aquí</button>
+        </div>
+      </div>
+      <p class="sim-note"><a href="simulador.html">Abrir el simulador a pantalla completa →</a> <span class="muted">Se recomienda en computador; en el celular funciona en vertical.</span></p>
+    </div>
+  </section>
 
   <section id="resumen">
     <div class="wrap">
-      <div class="sec-head"><span class="num">01</span><h2>Resumen</h2></div>
+      <div class="sec-head"><span class="num">02</span><h2>Resumen</h2></div>
       <div class="grid2">
         <div class="prose">
           <p>El control de acceso con llaves físicas tiene problemas conocidos: las llaves se copian, se pierden y no dejan registro de quién entró. La identificación por radiofrecuencia (RFID) resuelve parte de esto: cada tarjeta lleva un identificador único (UID) que un lector obtiene sin contacto, en una fracción de segundo.</p>
@@ -224,7 +238,7 @@ footer b{color:var(--fg)}
             <li>Validar el UID contra una tarjeta registrada en el microcontrolador.</li>
             <li>Accionar la puerta con un servomotor SG90 con movimiento suave.</li>
             <li>Indicar el resultado con LEDs y un buzzer, e informarlo por el Monitor serie.</li>
-            <li>Alimentar el servo de forma independiente para que no reinicie la placa.</li>
+            <li>Alimentar todo el circuito desde el puerto USB del computador, sin fuente externa.</li>
           </ul>
         </div>
       </div>
@@ -233,7 +247,7 @@ footer b{color:var(--fg)}
 
   <section id="funcionamiento">
     <div class="wrap">
-      <div class="sec-head"><span class="num">02</span><h2>Funcionamiento</h2>
+      <div class="sec-head"><span class="num">03</span><h2>Funcionamiento</h2>
         <p class="muted" style="margin:0">El ciclo completo, desde que se acerca una tarjeta hasta que el sistema vuelve a esperar.</p></div>
       <div class="flow" role="img" aria-label="Diagrama de flujo: se acerca la tarjeta, el RC522 lee el UID y el Arduino lo compara. Si está autorizado, LED verde, la puerta abre de 107 a 1 grados, espera 3 segundos y cierra. Si no, LED rojo y tres tonos a 2 kHz. Luego vuelve a esperar.">
         <svg viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg">
@@ -275,7 +289,7 @@ footer b{color:var(--fg)}
 
   <section id="componentes">
     <div class="wrap">
-      <div class="sec-head"><span class="num">03</span><h2>Componentes</h2></div>
+      <div class="sec-head"><span class="num">04</span><h2>Componentes</h2></div>
       <div class="tbl">
         <table>
           <thead><tr><th>Cant.</th><th>Componente</th><th>Función</th></tr></thead>
@@ -287,8 +301,8 @@ footer b{color:var(--fg)}
             <tr><td class="c">1</td><td>LED verde 5 mm + resistencia 220 Ω</td><td>Indica acceso autorizado (D7).</td></tr>
             <tr><td class="c">1</td><td>LED rojo 5 mm + resistencia 220 Ω</td><td>Indica acceso denegado (D8).</td></tr>
             <tr><td class="c">1</td><td>Buzzer pasivo</td><td>Emite la alerta sonora con <code>tone()</code> a 2 kHz (D4).</td></tr>
-            <tr><td class="c">1</td><td>Fuente externa 5 V 2 A</td><td>Alimenta solo el servo, a través de un adaptador jack DC a bornera.</td></tr>
-            <tr><td class="c">1</td><td>Protoboard de 830 puntos</td><td>Aloja los LEDs, las resistencias y el buzzer; reparte los 5 V de la fuente y une las tierras.</td></tr>
+            <tr><td class="c">1</td><td>Cable USB A-B</td><td>Alimenta el Arduino desde el computador y lo comunica con el Monitor serie.</td></tr>
+            <tr><td class="c">1</td><td>Protoboard de 830 puntos</td><td>Aloja los LEDs, las resistencias y el buzzer; reparte los 5 V y la GND del Arduino.</td></tr>
             <tr><td class="c">—</td><td>Cables jumper M-M y H-M</td><td>Conexiones entre el lector, el Arduino y la protoboard.</td></tr>
             <tr><td class="c">—</td><td>Estructura de cartón</td><td>Pared de 16 × 19 cm con una puerta de 8,3 × 14 cm y soporte del servo sobre la bisagra.</td></tr>
           </tbody>
@@ -300,7 +314,7 @@ footer b{color:var(--fg)}
 
   <section id="conexiones">
     <div class="wrap">
-      <div class="sec-head"><span class="num">04</span><h2>Conexiones</h2>
+      <div class="sec-head"><span class="num">05</span><h2>Conexiones</h2>
         <p class="muted" style="margin:0">Es el cableado del montaje real, que funciona completo.</p></div>
       <div class="tbl">
         <table>
@@ -313,17 +327,17 @@ footer b{color:var(--fg)}
             <tr><td>RC522 · RST</td><td class="m">D9</td><td><span class="sw" style="background:#a54bd6"></span>morado</td></tr>
             <tr><td>RC522 · 3.3V / GND</td><td class="m">3.3V / GND</td><td><span class="sw" style="background:#e53935"></span>rojo / negro</td></tr>
             <tr><td>Servo · señal</td><td class="m">D5</td><td><span class="sw" style="background:#f5c518"></span>amarillo</td></tr>
-            <tr><td>Servo · V+ / GND</td><td class="m">Fuente 5 V</td><td><span class="sw" style="background:#e53935"></span>rojo / marrón</td></tr>
+            <tr><td>Servo · V+ / GND</td><td class="m">5V / GND</td><td><span class="sw" style="background:#e53935"></span>rojo / marrón</td></tr>
             <tr><td>LED verde (con 220 Ω)</td><td class="m">D7</td><td><span class="sw" style="background:#22b14c"></span>verde</td></tr>
             <tr><td>LED rojo (con 220 Ω)</td><td class="m">D8</td><td><span class="sw" style="background:#c0392b"></span>rojo oscuro</td></tr>
             <tr><td>Buzzer (+)</td><td class="m">D4</td><td><span class="sw" style="background:#2f7cf6"></span>azul</td></tr>
-            <tr><td>GND del Arduino</td><td class="m">GND de la fuente</td><td><span class="sw" style="background:#1b1b1b"></span>negro (tierra común)</td></tr>
+            <tr><td>Rieles + / − de la protoboard</td><td class="m">5V / GND</td><td><span class="sw" style="background:#e53935"></span>rojo / negro</td></tr>
           </tbody>
         </table>
       </div>
       <div class="notes">
-        <div class="note"><b>Alimentación separada</b>El servo toma corriente de la fuente de 5 V y no del pin 5V del Arduino: al arrancar pide picos de corriente que pueden reiniciar la placa.</div>
-        <div class="note"><b>Tierra común</b>La GND de la fuente y la del Arduino van unidas, para que la señal de control del servo tenga la misma referencia.</div>
+        <div class="note"><b>Alimentación por USB</b>El Arduino se alimenta del computador por el cable USB. El servo, los LEDs y el buzzer toman los 5 V de su pin 5V; no hay fuente externa.</div>
+        <div class="note"><b>Una sola tierra</b>Todos los componentes van a la GND del Arduino a través del riel negativo de la protoboard.</div>
         <div class="note"><b>Lector a 3,3 V</b>El RC522 trabaja a 3,3 V; conectarlo a 5 V puede dañarlo.</div>
       </div>
     </div>
@@ -331,32 +345,17 @@ footer b{color:var(--fg)}
 
   <section id="galeria">
     <div class="wrap">
-      <div class="sec-head"><span class="num">05</span><h2>Galería</h2>
+      <div class="sec-head"><span class="num">06</span><h2>Galería</h2>
         <p class="muted" style="margin:0">Renders del modelo 3D del montaje, hechos en Blender. Toque una imagen para ampliarla.</p></div>
       <div class="gallery">
-        <figure><img src="img/01_general.webp" width="960" height="540" loading="lazy" alt="Vista general de la maqueta"><figcaption><b>Vista general</b><span>Pared, puerta, lector, Arduino, protoboard y fuente.</span></figcaption></figure>
+        <figure><img src="img/01_general.webp" width="960" height="540" loading="lazy" alt="Vista general de la maqueta"><figcaption><b>Vista general</b><span>Pared, puerta, lector, Arduino y protoboard.</span></figcaption></figure>
         <figure><img src="img/02_electronica.webp" width="960" height="540" loading="lazy" alt="Electrónica del montaje"><figcaption><b>Electrónica</b><span>Arduino UNO y protoboard con los LEDs y el buzzer.</span></figcaption></figure>
         <figure><img src="img/03_arduino_digital.webp" width="960" height="540" loading="lazy" alt="Pines digitales del Arduino"><figcaption><b>Pines digitales</b><span>Bus SPI del lector y salidas D4, D5, D7 y D8.</span></figcaption></figure>
         <figure><img src="img/04_rc522.webp" width="960" height="540" loading="lazy" alt="Lector RFID RC522"><figcaption><b>Lector RC522</b><span>Montado junto a la puerta, con sus siete cables.</span></figcaption></figure>
-        <figure><img src="img/05_protoboard.webp" width="960" height="540" loading="lazy" alt="Protoboard"><figcaption><b>Protoboard</b><span>Rieles de 5 V de la fuente y tierra común.</span></figcaption></figure>
+        <figure><img src="img/05_protoboard.webp" width="960" height="540" loading="lazy" alt="Protoboard"><figcaption><b>Protoboard</b><span>Rieles de 5 V y GND tomados del Arduino.</span></figcaption></figure>
         <figure><img src="img/06_servo.webp" width="960" height="540" loading="lazy" alt="Servomotor detrás de la pared"><figcaption><b>Servomotor</b><span>Detrás de la pared, sobre la bisagra de la puerta.</span></figcaption></figure>
       </div>
       <dialog id="zoom"><img alt=""><p></p></dialog>
-    </div>
-  </section>
-
-  <section id="simulador">
-    <div class="wrap">
-      <div class="sec-head"><span class="num">06</span><h2>Simulador 3D</h2>
-        <p class="muted" style="margin:0">Una réplica interactiva del sistema. Pruebe la tarjeta autorizada y la no autorizada, gire la maqueta y vea cada componente y sus conexiones.</p></div>
-      <div class="sim" id="sim">
-        <div class="poster" style="background-image:url(img/01_general.webp)">
-          <button type="button" id="simLoad">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            Cargar el simulador aquí</button>
-        </div>
-      </div>
-      <p class="sim-note"><a href="simulador.html">Abrir el simulador a pantalla completa →</a> <span class="muted">Se recomienda en computador; en el celular funciona en vertical.</span></p>
     </div>
   </section>
 
@@ -424,12 +423,12 @@ footer b{color:var(--fg)}
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
           <p><b>Movimiento calibrado.</b> El ángulo de cierre (107°) y el de apertura (1°) se ajustaron sobre la maqueta real desde el Monitor serie, sin volver a programar la placa en cada prueba.</p></div>
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
-          <p><b>Funcionamiento estable.</b> Con el servo en una fuente aparte y la tierra común, el montaje completo funciona a la vez: lector, servo, LEDs y buzzer.</p></div>
+          <p><b>Funcionamiento estable.</b> Alimentado solo por el USB del computador, el montaje completo funciona a la vez: lector, servo, LEDs y buzzer.</p></div>
         <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
           <p><b>Recuperación automática.</b> Durante las pruebas el lector dejaba de leer por contactos inestables. El programa ahora lo detecta y lo reinicia sin intervención.</p></div>
       </div>
       <div class="prose" style="margin-top:28px">
-        <p>El prototipo demuestra que, con componentes de bajo costo, es posible construir un control de acceso confiable que identifica usuarios sin contacto y acciona un mecanismo físico. Los problemas encontrados en el montaje, los reinicios por consumo del servo y las lecturas perdidas por contactos flojos, se resolvieron con decisiones de diseño concretas: alimentación independiente, tierra común y supervisión del lector por software.</p>
+        <p>El prototipo demuestra que, con componentes de bajo costo, es posible construir un control de acceso confiable que identifica usuarios sin contacto y acciona un mecanismo físico. Los problemas encontrados en el montaje, como las lecturas perdidas por contactos flojos, se resolvieron con decisiones de diseño concretas: supervisión del lector por software y un movimiento gradual del servo, todo con la alimentación del puerto USB.</p>
         <p class="muted">Como trabajo futuro, el sistema podría registrar varias tarjetas, guardar un historial de accesos con fecha y hora, o reemplazar el servo por una cerradura electromagnética para una puerta real.</p>
       </div>
     </div>
