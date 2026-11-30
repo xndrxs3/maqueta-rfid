@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema de control de acceso RFID</title>
+<meta name="description" content="Maqueta de control de acceso con Arduino UNO, lector RFID RC522 y servomotor SG90. Andrés Pérez y Marlon Quintero · UFPSO · Electrónica.">
+<meta property="og:title" content="Sistema de control de acceso RFID">
+<meta property="og:description" content="Arduino UNO · lector RC522 · servomotor SG90. UFPSO · Electrónica.">
+<meta property="og:image" content="img/01_general.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5fe0'/%3E%3Cpath d='M9 22V12a7 7 0 0 1 14 0v10' fill='none' stroke='white' stroke-width='2.6'/%3E%3Crect x='7' y='16' width='18' height='11' rx='2' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#f6f8fb; --surface:#ffffff; --surface-2:#eef2f7;
+  --fg:#111821; --muted:#5a6676; --line:#d9e0e8;
+  --accent:#1f5fe0; --accent-soft:#e6eefd; --accent-fg:#ffffff;
+  --ok:#11864c; --ok-soft:#e3f5eb; --bad:#cc2b2b; --bad-soft:#fbe7e7;
+  --code-bg:#0f1620; --code-fg:#dbe4f0;
+  --f-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
+  --bg:#0c1117; --surface:#131a23; --surface-2:#1a2330;
+  --fg:#e7ecf3; --muted:#97a4b6; --line:#263241;
+  --accent:#6f9dff; --accent-soft:#17243d; --accent-fg:#0b1220;
+  --ok:#3fcf86; --ok-soft:#10301f; --bad:#ff6b6b; --bad-soft:#381616;
+  --code-bg:#0a0f15; color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --bg:#0c1117; --surface:#131a23; --surface-2:#1a2330;
+  --fg:#e7ecf3; --muted:#97a4b6; --line:#263241;
+  --accent:#6f9dff; --accent-soft:#17243d; --accent-fg:#0b1220;
+  --ok:#3fcf86; --ok-soft:#10301f; --bad:#ff6b6b; --bad-soft:#381616;
+  --code-bg:#0a0f15; color-scheme:dark; }
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 17px/1.65 var(--f-body)}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+@media (min-width:720px){.wrap{padding:0 32px}}
+
+/* Barra superior */
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:16px;height:56px}
+.brand{font:600 15px var(--f-display);color:var(--fg);text-decoration:none;white-space:nowrap}
+.top nav{margin-left:auto;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.top nav::-webkit-scrollbar{display:none}
+.top nav a{font:500 14px var(--f-body);color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:8px;white-space:nowrap}
+.top nav a:hover{color:var(--fg);background:var(--surface-2)}
+@media (max-width:719px){.top nav{display:none}}
+.theme{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer;flex:none}
+@media (max-width:719px){.theme{margin-left:auto}}
+
+/* Portada */
+.hero{padding-top:56px;padding-bottom:40px}
+.eyebrow{font:500 13px var(--f-mono);letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+h1{font:700 clamp(34px,6vw,58px)/1.06 var(--f-display);letter-spacing:-.02em;margin:14px 0 16px;text-wrap:balance}
+.lead{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:720px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:10px 28px;margin:28px 0 32px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.meta div{min-width:140px}
+.meta dt{font:500 12px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.meta dd{margin:2px 0 0;font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:36px}
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 15px var(--f-body);padding:12px 18px;border-radius:10px;text-decoration:none;border:1px solid var(--line);color:var(--fg);background:var(--surface)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn:hover{filter:brightness(1.06)}
+.cover{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2)}
+.cover img{width:100%;aspect-ratio:16/9;object-fit:cover}
+
+/* Secciones */
+section{padding:56px 0;border-top:1px solid var(--line)}
+.sec-head{display:grid;gap:8px;margin-bottom:28px;max-width:760px}
+.num{font:500 13px var(--f-mono);color:var(--accent)}
+h2{font:700 clamp(26px,3.6vw,34px)/1.15 var(--f-display);letter-spacing:-.01em;margin:0;text-wrap:balance}
+h3{font:600 18px/1.3 var(--f-display);margin:0 0 8px}
+p{margin:0 0 14px}
+.prose{max-width:760px}
+.muted{color:var(--muted)}
+.grid2{display:grid;gap:20px}
+@media (min-width:820px){.grid2{grid-template-columns:1fr 1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+ul.clean{margin:0;padding-left:20px}
+ul.clean li{margin:6px 0}
+
+/* Funcionamiento */
+.flow{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;overflow-x:auto}
+.flow svg{display:block;width:100%;min-width:640px;height:auto}
+.flow .bx{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
+.flow .bx-a{fill:var(--accent-soft);stroke:var(--accent)}
+.flow .bx-ok{fill:var(--ok-soft);stroke:var(--ok)}
+.flow .bx-bad{fill:var(--bad-soft);stroke:var(--bad)}
+.flow text{font:500 14px var(--f-body);fill:var(--fg)}
+.flow .sm{font:400 12.5px var(--f-mono);fill:var(--muted)}
+.flow .lbl{font:600 12.5px var(--f-mono)}
+.flow .ar{stroke:var(--muted);stroke-width:1.6;fill:none}
+.flow .ar-ok{stroke:var(--ok)} .flow .ar-bad{stroke:var(--bad)}
+.steps{counter-reset:s;list-style:none;margin:24px 0 0;padding:0;display:grid;gap:12px}
+@media (min-width:820px){.steps{grid-template-columns:repeat(3,1fr)}}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 16px 54px;position:relative;font-size:15.5px}
+.steps li::before{content:counter(s);position:absolute;left:16px;top:15px;width:26px;height:26px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font:600 13px var(--f-mono);display:grid;place-items:center}
+
+/* Tablas */
+.tbl{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15.5px}
+th,td{text-align:left;padding:11px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--surface-2)}
+tr:last-child td{border-bottom:0}
+td.m{font-family:var(--f-mono);font-size:14.5px;white-space:nowrap}
+td.c{text-align:center;font-family:var(--f-mono)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0;border:1px solid rgba(0,0,0,.2)}
+.notes{display:grid;gap:12px;margin-top:20px}
+@media (min-width:820px){.notes{grid-template-columns:repeat(3,1fr)}}
+.note{border-left:3px solid var(--accent);background:var(--surface);border-radius:0 10px 10px 0;padding:14px 16px;font-size:15px}
+.note b{display:block;font-family:var(--f-display);margin-bottom:2px}
+
+/* Galería */
+.gallery{display:grid;gap:16px}
+@media (min-width:640px){.gallery{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:960px){.gallery{grid-template-columns:repeat(3,1fr)}}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+figure img{width:100%;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in}
+figcaption{padding:12px 16px;font-size:14.5px}
+figcaption b{display:block;font-family:var(--f-display)}
+figcaption span{color:var(--muted)}
+dialog{border:0;padding:0;background:transparent;max-width:min(1200px,96vw)}
+dialog::backdrop{background:rgba(5,8,12,.82)}
+dialog img{border-radius:12px;max-height:88vh;width:auto}
+dialog p{color:#e7ecf3;text-align:center;margin:10px 0 0;font-size:15px}
+
+/* Simulador */
+.sim{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface-2);position:relative;aspect-ratio:16/9;min-height:300px}
+.sim iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.sim .poster{position:absolute;inset:0;display:grid;place-items:center;background:center/cover no-repeat}
+.sim .poster::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,15,22,.15),rgba(10,15,22,.6))}
+.sim .poster button{position:relative;z-index:1;font:600 16px var(--f-body);padding:14px 22px;border-radius:12px;border:0;background:#fff;color:#111821;cursor:pointer;display:inline-flex;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+@media (max-width:719px){.sim{aspect-ratio:auto;min-height:220px}.sim .poster button{display:none}.sim .poster{place-items:end start}}
+.sim-note{margin-top:14px;font-size:15px}
+
+/* Código */
+pre{margin:0;background:var(--code-bg);color:var(--code-fg);border-radius:12px;padding:18px 20px;overflow-x:auto;font:400 14px/1.6 var(--f-mono);tab-size:2}
+pre .k{color:#7fb0ff} pre .n{color:#ffc46b} pre .c{color:#7c8a9c;font-style:italic} pre .s{color:#8fdc9f} pre .p{color:#e39cff}
+.code-grid{display:grid;gap:20px}
+@media (min-width:920px){.code-grid{grid-template-columns:1fr 1fr}}
+.code-grid h3{margin-bottom:10px}
+.code-grid>*,.grid2>*,.results>*,.gallery>*{min-width:0}
+.code-grid .full{grid-column:1/-1}
+
+/* Resultados */
+.result{display:flex;gap:14px;align-items:flex-start}
+.result .ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ok-soft);color:var(--ok)}
+.results{display:grid;gap:16px}
+@media (min-width:820px){.results{grid-template-columns:1fr 1fr}}
+.results .card p{margin:0}
+
+footer{border-top:1px solid var(--line);padding:32px 0 48px;font-size:15px;color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+footer b{color:var(--fg)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#inicio">Control de acceso RFID</a>
+    <nav aria-label="Secciones">
+      <a href="#resumen">Resumen</a>
+      <a href="#funcionamiento">Funcionamiento</a>
+      <a href="#componentes">Componentes</a>
+      <a href="#conexiones">Conexiones</a>
+      <a href="#galeria">Galería</a>
+      <a href="#simulador">Simulador</a>
+      <a href="#codigo">Código</a>
+      <a href="#resultados">Resultados</a>
+    </nav>
+    <button class="theme" id="theme" type="button" aria-label="Cambiar entre tema claro y oscuro">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="inicio">
+  <div class="wrap hero">
+    <div class="eyebrow">Feria de sistemas · UFPSO</div>
+    <h1>Sistema de control de acceso RFID</h1>
+    <p class="lead">Una puerta que solo se abre con la tarjeta autorizada. Un lector RFID identifica la tarjeta, un Arduino UNO valida su código y un servomotor abre y cierra la puerta, con indicación visual y sonora del resultado.</p>
+    <dl class="meta">
+      <div><dt>Autores</dt><dd>Andrés Pérez · Marlon Quintero</dd></div>
+      <div><dt>Institución</dt><dd>UFPSO</dd></div>
+      <div><dt>Asignatura</dt><dd>Electrónica</dd></div>
+      <div><dt>Año</dt><dd>2026</dd></div>
+    </dl>
+    <div class="cta">
+      <a class="btn primary" href="simulador.html">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
+        Abrir el simulador 3D</a>
+      <a class="btn" href="codigo/control_acceso_rfid.ino" download>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        Descargar el código</a>
+    </div>
+    <div class="cover"><img src="img/01_general.webp" width="960" height="540" alt="Render de la maqueta completa: pared con puerta, lector RFID a la izquierda, Arduino UNO, protoboard y fuente de 5 V"></div>
+  </div>
+
+  <section id="resumen">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">01</span><h2>Resumen</h2></div>
+      <div class="grid2">
+        <div class="prose">
+          <p>El control de acceso con llaves físicas tiene problemas conocidos: las llaves se copian, se pierden y no dejan registro de quién entró. La identificación por radiofrecuencia (RFID) resuelve parte de esto: cada tarjeta lleva un identificador único (UID) que un lector obtiene sin contacto, en una fracción de segundo.</p>
+          <p>Este proyecto implementa ese principio a escala. La maqueta es una pared con una puerta accionada por un servomotor. Al acercar una tarjeta al lector RC522, el Arduino UNO compara su UID con el registrado: si coincide, enciende el LED verde, abre la puerta, la mantiene abierta tres segundos y la cierra; si no, enciende el LED rojo y emite tres tonos de alerta.</p>
+        </div>
+        <div class="card">
+          <h3>Objetivo general</h3>
+          <p>Diseñar y construir un prototipo funcional de control de acceso que autorice la apertura de una puerta mediante la lectura de tarjetas RFID.</p>
+          <h3 style="margin-top:18px">Objetivos específicos</h3>
+          <ul class="clean">
+            <li>Leer el UID de tarjetas de 13,56 MHz con el módulo RC522 por bus SPI.</li>
+            <li>Validar el UID contra una tarjeta registrada en el microcontrolador.</li>
+            <li>Accionar la puerta con un servomotor SG90 con movimiento suave.</li>
+            <li>Indicar el resultado con LEDs y un buzzer, e informarlo por el Monitor serie.</li>
+            <li>Alimentar el servo de forma independiente para que no reinicie la placa.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="funcionamiento">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">02</span><h2>Funcionamiento</h2>
+        <p class="muted" style="margin:0">El ciclo completo, desde que se acerca una tarjeta hasta que el sistema vuelve a esperar.</p></div>
+      <div class="flow" role="img" aria-label="Diagrama de flujo: se acerca la tarjeta, el RC522 lee el UID y el Arduino lo compara. Si está autorizado, LED verde, la puerta abre de 107 a 1 grados, espera 3 segundos y cierra. Si no, LED rojo y tres tonos a 2 kHz. Luego vuelve a esperar.">
+        <svg viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker>
+          </defs>
+          <rect class="bx" x="10" y="110" width="150" height="72" rx="12"/>
+          <text x="85" y="141" text-anchor="middle">Tarjeta</text><text x="85" y="162" text-anchor="middle" class="sm">frente al lector</text>
+          <rect class="bx" x="200" y="110" width="160" height="72" rx="12"/>
+          <text x="280" y="141" text-anchor="middle">RC522 lee el UID</text><text x="280" y="162" text-anchor="middle" class="sm">13,56 MHz · SPI</text>
+          <path class="bx bx-a" d="M480 96 570 146 480 196 390 146z"/>
+          <text x="480" y="142" text-anchor="middle">¿UID</text><text x="480" y="160" text-anchor="middle">registrado?</text>
+          <rect class="bx bx-ok" x="620" y="18" width="200" height="90" rx="12"/>
+          <text x="720" y="48" text-anchor="middle">LED verde · puerta abre</text><text x="720" y="70" text-anchor="middle" class="sm">servo 107° → 1°</text><text x="720" y="90" text-anchor="middle" class="sm">espera 3 s y cierra</text>
+          <rect class="bx bx-bad" x="620" y="190" width="200" height="90" rx="12"/>
+          <text x="720" y="222" text-anchor="middle">LED rojo · buzzer</text><text x="720" y="244" text-anchor="middle" class="sm">3 tonos de 2 kHz</text><text x="720" y="264" text-anchor="middle" class="sm">la puerta sigue cerrada</text>
+          <rect class="bx" x="858" y="110" width="112" height="72" rx="12"/>
+          <text x="914" y="141" text-anchor="middle">Espera</text><text x="914" y="162" text-anchor="middle" class="sm">otra tarjeta</text>
+          <path class="ar" d="M160 146H196" marker-end="url(#a)"/>
+          <path class="ar" d="M360 146H386" marker-end="url(#a)"/>
+          <path class="ar ar-ok" d="M480 96V63H616" marker-end="url(#a)"/>
+          <path class="ar ar-bad" d="M480 196V235H616" marker-end="url(#a)"/>
+          <text class="lbl" x="490" y="56" style="fill:var(--ok)">SÍ</text>
+          <text class="lbl" x="490" y="252" style="fill:var(--bad)">NO</text>
+          <path class="ar" d="M820 63H914V106" marker-end="url(#a)"/>
+          <path class="ar" d="M820 235H914V186" marker-end="url(#a)"/>
+        </svg>
+      </div>
+      <ol class="steps">
+        <li>Se acerca una tarjeta al lector RC522, que detecta su presencia y lee su identificador único (UID) de 4 bytes.</li>
+        <li>El Arduino compara el UID con el registrado en el programa y escribe el resultado en el Monitor serie a 9600 baudios.</li>
+        <li><b>Autorizada:</b> se enciende el LED verde y el servo gira de 107° a 1°. La puerta abre en unos 1,6 s, queda abierta 3 s y cierra en unos 3,2 s.</li>
+        <li><b>No autorizada:</b> se enciende el LED rojo y el buzzer emite tres tonos de 2 kHz. La puerta permanece cerrada.</li>
+        <li>El servo avanza grado a grado (15 ms por grado al abrir y 30 ms al cerrar), así la puerta no golpea el marco.</li>
+        <li>Cada segundo el programa comprueba que el lector responde. Si se reinició por un contacto flojo o una caída de tensión, lo vuelve a iniciar solo.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="componentes">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">03</span><h2>Componentes</h2></div>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Cant.</th><th>Componente</th><th>Función</th></tr></thead>
+          <tbody>
+            <tr><td class="c">1</td><td>Arduino UNO R3</td><td>Microcontrolador ATmega328P (5 V, 16 MHz). Ejecuta el programa y controla todo el sistema.</td></tr>
+            <tr><td class="c">1</td><td>Módulo lector RFID RC522</td><td>Lee tarjetas de 13,56 MHz. Se comunica por SPI y se alimenta a 3,3 V.</td></tr>
+            <tr><td class="c">2</td><td>Tarjetas o llaveros RFID</td><td>Una registrada (UID <code>7A EE F2 06</code>) y otra sin registrar, para las dos pruebas.</td></tr>
+            <tr><td class="c">1</td><td>Servomotor SG90</td><td>Abre y cierra la puerta. Señal en el pin D5.</td></tr>
+            <tr><td class="c">1</td><td>LED verde 5 mm + resistencia 220 Ω</td><td>Indica acceso autorizado (D7).</td></tr>
+            <tr><td class="c">1</td><td>LED rojo 5 mm + resistencia 220 Ω</td><td>Indica acceso denegado (D8).</td></tr>
+            <tr><td class="c">1</td><td>Buzzer pasivo</td><td>Emite la alerta sonora con <code>tone()</code> a 2 kHz (D4).</td></tr>
+            <tr><td class="c">1</td><td>Fuente externa 5 V 2 A</td><td>Alimenta solo el servo, a través de un adaptador jack DC a bornera.</td></tr>
+            <tr><td class="c">1</td><td>Protoboard de 830 puntos</td><td>Aloja los LEDs, las resistencias y el buzzer; reparte los 5 V de la fuente y une las tierras.</td></tr>
+            <tr><td class="c">—</td><td>Cables jumper M-M y H-M</td><td>Conexiones entre el lector, el Arduino y la protoboard.</td></tr>
+            <tr><td class="c">—</td><td>Estructura de cartón</td><td>Pared de 16 × 19 cm con una puerta de 8,3 × 14 cm y soporte del servo sobre la bisagra.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted" style="margin-top:14px;font-size:15px">Software: Arduino IDE, librería MFRC522 (miguelbalboa) y librería Servo.</p>
+    </div>
+  </section>
+
+  <section id="conexiones">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">04</span><h2>Conexiones</h2>
+        <p class="muted" style="margin:0">Es el cableado del montaje real, que funciona completo.</p></div>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Desde</th><th>Hacia (Arduino)</th><th>Cable</th></tr></thead>
+          <tbody>
+            <tr><td>RC522 · SDA</td><td class="m">D10</td><td><span class="sw" style="background:#f2f2f2"></span>blanco</td></tr>
+            <tr><td>RC522 · SCK</td><td class="m">D13</td><td><span class="sw" style="background:#ff8a1f"></span>naranja</td></tr>
+            <tr><td>RC522 · MOSI</td><td class="m">D11</td><td><span class="sw" style="background:#22b14c"></span>verde</td></tr>
+            <tr><td>RC522 · MISO</td><td class="m">D12</td><td><span class="sw" style="background:#2f7cf6"></span>azul</td></tr>
+            <tr><td>RC522 · RST</td><td class="m">D9</td><td><span class="sw" style="background:#a54bd6"></span>morado</td></tr>
+            <tr><td>RC522 · 3.3V / GND</td><td class="m">3.3V / GND</td><td><span class="sw" style="background:#e53935"></span>rojo / negro</td></tr>
+            <tr><td>Servo · señal</td><td class="m">D5</td><td><span class="sw" style="background:#f5c518"></span>amarillo</td></tr>
+            <tr><td>Servo · V+ / GND</td><td class="m">Fuente 5 V</td><td><span class="sw" style="background:#e53935"></span>rojo / marrón</td></tr>
+            <tr><td>LED verde (con 220 Ω)</td><td class="m">D7</td><td><span class="sw" style="background:#22b14c"></span>verde</td></tr>
+            <tr><td>LED rojo (con 220 Ω)</td><td class="m">D8</td><td><span class="sw" style="background:#c0392b"></span>rojo oscuro</td></tr>
+            <tr><td>Buzzer (+)</td><td class="m">D4</td><td><span class="sw" style="background:#2f7cf6"></span>azul</td></tr>
+            <tr><td>GND del Arduino</td><td class="m">GND de la fuente</td><td><span class="sw" style="background:#1b1b1b"></span>negro (tierra común)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notes">
+        <div class="note"><b>Alimentación separada</b>El servo toma corriente de la fuente de 5 V y no del pin 5V del Arduino: al arrancar pide picos de corriente que pueden reiniciar la placa.</div>
+        <div class="note"><b>Tierra común</b>La GND de la fuente y la del Arduino van unidas, para que la señal de control del servo tenga la misma referencia.</div>
+        <div class="note"><b>Lector a 3,3 V</b>El RC522 trabaja a 3,3 V; conectarlo a 5 V puede dañarlo.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="galeria">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">05</span><h2>Galería</h2>
+        <p class="muted" style="margin:0">Renders del modelo 3D del montaje, hechos en Blender. Toque una imagen para ampliarla.</p></div>
+      <div class="gallery">
+        <figure><img src="img/01_general.webp" width="960" height="540" loading="lazy" alt="Vista general de la maqueta"><figcaption><b>Vista general</b><span>Pared, puerta, lector, Arduino, protoboard y fuente.</span></figcaption></figure>
+        <figure><img src="img/02_electronica.webp" width="960" height="540" loading="lazy" alt="Electrónica del montaje"><figcaption><b>Electrónica</b><span>Arduino UNO y protoboard con los LEDs y el buzzer.</span></figcaption></figure>
+        <figure><img src="img/03_arduino_digital.webp" width="960" height="540" loading="lazy" alt="Pines digitales del Arduino"><figcaption><b>Pines digitales</b><span>Bus SPI del lector y salidas D4, D5, D7 y D8.</span></figcaption></figure>
+        <figure><img src="img/04_rc522.webp" width="960" height="540" loading="lazy" alt="Lector RFID RC522"><figcaption><b>Lector RC522</b><span>Montado junto a la puerta, con sus siete cables.</span></figcaption></figure>
+        <figure><img src="img/05_protoboard.webp" width="960" height="540" loading="lazy" alt="Protoboard"><figcaption><b>Protoboard</b><span>Rieles de 5 V de la fuente y tierra común.</span></figcaption></figure>
+        <figure><img src="img/06_servo.webp" width="960" height="540" loading="lazy" alt="Servomotor detrás de la pared"><figcaption><b>Servomotor</b><span>Detrás de la pared, sobre la bisagra de la puerta.</span></figcaption></figure>
+      </div>
+      <dialog id="zoom"><img alt=""><p></p></dialog>
+    </div>
+  </section>
+
+  <section id="simulador">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">06</span><h2>Simulador 3D</h2>
+        <p class="muted" style="margin:0">Una réplica interactiva del sistema. Pruebe la tarjeta autorizada y la no autorizada, gire la maqueta y vea cada componente y sus conexiones.</p></div>
+      <div class="sim" id="sim">
+        <div class="poster" style="background-image:url(img/01_general.webp)">
+          <button type="button" id="simLoad">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Cargar el simulador aquí</button>
+        </div>
+      </div>
+      <p class="sim-note"><a href="simulador.html">Abrir el simulador a pantalla completa →</a> <span class="muted">Se recomienda en computador; en el celular funciona en vertical.</span></p>
+    </div>
+  </section>
+
+  <section id="codigo">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">07</span><h2>Código</h2>
+        <p class="muted" style="margin:0">Programa en C++ para Arduino. Usa el 24 % de la memoria de programa del UNO. Estos son sus fragmentos principales.</p></div>
+      <div class="code-grid">
+        <div>
+          <h3>Configuración del movimiento</h3>
+<pre><span class="p">#define</span> <span class="n">ANGULO_CERRADA</span>  <span class="s">107</span>
+<span class="p">#define</span> <span class="n">GRADOS_APERTURA</span> <span class="s">106</span>  <span class="c">// abierta en 1°</span>
+<span class="p">#define</span> <span class="n">SENTIDO</span>         <span class="s">-1</span>
+<span class="p">#define</span> <span class="n">ANGULO_ABIERTA</span>  constrain(<span class="n">ANGULO_CERRADA</span> +
+        <span class="n">SENTIDO</span> * <span class="n">GRADOS_APERTURA</span>, <span class="s">0</span>, <span class="s">180</span>)
+
+<span class="p">#define</span> <span class="n">MS_ABRIR</span>   <span class="s">15</span>  <span class="c">// ms por grado</span>
+<span class="p">#define</span> <span class="n">MS_CERRAR</span>  <span class="s">30</span></pre>
+        </div>
+        <div>
+          <h3>Movimiento suave</h3>
+<pre><span class="c">// Mueve el servo grado a grado para que
+// la puerta no dé el golpe</span>
+<span class="k">void</span> mover(<span class="k">int</span> destino, <span class="k">int</span> msPorGrado) {
+  <span class="k">int</span> angulo = puerta.read();
+  <span class="k">while</span> (angulo != destino) {
+    angulo += (destino > angulo) ? <span class="s">1</span> : <span class="s">-1</span>;
+    puerta.write(angulo);
+    delay(msPorGrado);
+  }
+}</pre>
+        </div>
+        <div class="full">
+          <h3>Decisión de acceso</h3>
+<pre><span class="k">if</span> (esAutorizada()) {
+  Serial.println(<span class="s">"ACCESO AUTORIZADO"</span>);
+  digitalWrite(<span class="n">LED_VERDE</span>, HIGH);
+  abrir();
+  delay(<span class="s">3000</span>);                 <span class="c">// abierta 3 segundos</span>
+  cerrar();
+  digitalWrite(<span class="n">LED_VERDE</span>, LOW);
+} <span class="k">else</span> {
+  Serial.println(<span class="s">"ACCESO DENEGADO"</span>);
+  digitalWrite(<span class="n">LED_ROJO</span>, HIGH);
+  <span class="k">for</span> (<span class="k">int</span> i = <span class="s">0</span>; i &lt; <span class="s">3</span>; i++) {   <span class="c">// buzzer pasivo</span>
+    tone(<span class="n">BUZZER</span>, <span class="s">2000</span>, <span class="s">180</span>);
+    delay(<span class="s">300</span>);
+  }
+  digitalWrite(<span class="n">LED_ROJO</span>, LOW);
+}</pre>
+        </div>
+      </div>
+      <div class="cta" style="margin:22px 0 0">
+        <a class="btn" href="codigo/control_acceso_rfid.ino" download>Descargar control_acceso_rfid.ino</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultados">
+    <div class="wrap">
+      <div class="sec-head"><span class="num">08</span><h2>Resultados y conclusiones</h2></div>
+      <div class="results">
+        <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <p><b>Identificación correcta.</b> La tarjeta registrada (UID <code>7A EE F2 06</code>) abre la puerta y la tarjeta sin registrar es rechazada con la alerta sonora y visual.</p></div>
+        <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <p><b>Movimiento calibrado.</b> El ángulo de cierre (107°) y el de apertura (1°) se ajustaron sobre la maqueta real desde el Monitor serie, sin volver a programar la placa en cada prueba.</p></div>
+        <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <p><b>Funcionamiento estable.</b> Con el servo en una fuente aparte y la tierra común, el montaje completo funciona a la vez: lector, servo, LEDs y buzzer.</p></div>
+        <div class="card result"><span class="ic" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <p><b>Recuperación automática.</b> Durante las pruebas el lector dejaba de leer por contactos inestables. El programa ahora lo detecta y lo reinicia sin intervención.</p></div>
+      </div>
+      <div class="prose" style="margin-top:28px">
+        <p>El prototipo demuestra que, con componentes de bajo costo, es posible construir un control de acceso confiable que identifica usuarios sin contacto y acciona un mecanismo físico. Los problemas encontrados en el montaje, los reinicios por consumo del servo y las lecturas perdidas por contactos flojos, se resolvieron con decisiones de diseño concretas: alimentación independiente, tierra común y supervisión del lector por software.</p>
+        <p class="muted">Como trabajo futuro, el sistema podría registrar varias tarjetas, guardar un historial de accesos con fecha y hora, o reemplazar el servo por una cerradura electromagnética para una puerta real.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b>Sistema de control de acceso RFID</b><br>Andrés Pérez · Marlon Quintero</div>
+    <div>UFPSO · Electrónica · 2026 · <a href="qr.html">Hoja con código QR</a></div>
+  </div>
+</footer>
+
+<script>
+// Tema claro / oscuro (se recuerda en este navegador)
+(function(){
+  const root = document.documentElement;
+  try { const t = localStorage.getItem('tema'); if (t) root.dataset.theme = t; } catch (e) {}
+  document.getElementById('theme').addEventListener('click', () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('tema', root.dataset.theme); } catch (e) {}
+  });
+})();
+
+// Galería ampliada
+(function(){
+  const dlg = document.getElementById('zoom'), big = dlg.querySelector('img'), cap = dlg.querySelector('p');
+  document.querySelectorAll('.gallery figure').forEach(f => f.querySelector('img').addEventListener('click', () => {
+    big.src = f.querySelector('img').src; big.alt = f.querySelector('img').alt;
+    cap.textContent = f.querySelector('figcaption b').textContent; dlg.showModal();
+  }));
+  dlg.addEventListener('click', () => dlg.close());
+})();
+
+// El simulador se carga solo al pedirlo (es pesado)
+document.getElementById('simLoad').addEventListener('click', () => {
+  const f = document.createElement('iframe');
+  f.src = 'simulador.html'; f.title = 'Simulador 3D del sistema de control de acceso RFID';
+  f.allow = 'autoplay';
+  const sim = document.getElementById('sim'); sim.innerHTML = ''; sim.appendChild(f);
+});
+</script>
+</body>
+</html>

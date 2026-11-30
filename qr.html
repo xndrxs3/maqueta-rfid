@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR · Control de acceso RFID</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{--fg:#111821;--muted:#5a6676;--accent:#1f5fe0;--line:#d9e0e8;--bg:#eef2f7}
+@page{size:A4 portrait;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.5 "IBM Plex Sans","Segoe UI",sans-serif}
+.bar{max-width:210mm;margin:16px auto;padding:0 16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.bar a,.bar button{font:600 15px "IBM Plex Sans",sans-serif;color:var(--accent);background:none;border:0;cursor:pointer;text-decoration:none;padding:8px 0}
+.bar button{background:var(--accent);color:#fff;border-radius:10px;padding:10px 16px}
+.sheet{width:210mm;max-width:100%;min-height:297mm;margin:0 auto 32px;background:#fff;padding:22mm 20mm;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 4px 30px rgba(0,0,0,.08)}
+.eyebrow{font:500 13pt "IBM Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+h1{font:700 34pt/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin:8mm 0 4mm;text-wrap:balance}
+.sub{font-size:14pt;color:var(--muted);margin:0}
+#qr{margin:16mm 0 8mm;width:110mm;max-width:80vw;aspect-ratio:1}
+#qr svg{width:100%;height:100%;display:block}
+.scan{font:600 17pt "IBM Plex Sans",sans-serif;margin:0}
+.url{font:500 12pt "IBM Plex Mono",monospace;color:var(--muted);margin:2mm 0 0;word-break:break-all}
+.foot{margin-top:auto;padding-top:10mm;border-top:1px solid var(--line);width:100%;font-size:13pt}
+.foot b{display:block;font-size:15pt}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;box-shadow:none;width:210mm;height:297mm}}
+@media (max-width:600px){.sheet{min-height:auto;padding:28px 16px}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<div class="bar"><a href="./">← Volver al proyecto</a><button type="button" onclick="print()">Imprimir</button></div>
+<main class="sheet">
+  <div class="eyebrow">Feria de sistemas · UFPSO</div>
+  <h1>Sistema de control de acceso RFID</h1>
+  <p class="sub">Arduino UNO · lector RC522 · servomotor SG90</p>
+  <div id="qr" role="img" aria-label="Código QR que abre la página del proyecto"></div>
+  <p class="scan">Escanee para ver el proyecto y probar el simulador 3D</p>
+  <p class="url" id="url"></p>
+  <div class="foot"><b>Andrés Pérez · Marlon Quintero</b>UFPSO · Electrónica · 2026</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const URL_SITIO = 'https://xndrxs3.github.io/maqueta-rfid/';
+document.getElementById('url').textContent = URL_SITIO.replace('https://', '');
+try {
+  const q = qrcode(0, 'M'); q.addData(URL_SITIO); q.make();
+  document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+} catch (e) {
+  document.getElementById('qr').textContent = 'No se pudo generar el QR (sin conexión).';
+}
+</script>
+</body>
+</html>

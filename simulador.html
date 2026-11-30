@@ -1,0 +1,1227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador · Control de acceso RFID</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: escena 3D a pantalla completa + panel de control flotante (derecha en escritorio, hoja inferior en móvil) */
+:root{
+  --scene:#e8ecf1; --table:#d9dfe6;
+  --panel:rgba(255,255,255,.9); --panel-solid:#ffffff;
+  --fg:#111821; --muted:#5a6676; --line:#d5dce5; --chip:#eef2f7;
+  --accent:#1f5fe0; --accent-fg:#ffffff;
+  --ok:#11864c; --ok-soft:#e3f5eb; --bad:#cc2b2b; --bad-soft:#fbe7e7;
+  --f-display:"Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --scene:#0e131a; --table:#1a212b;
+  --panel:rgba(18,24,32,.9); --panel-solid:#121820;
+  --fg:#e7ecf3; --muted:#95a2b4; --line:#2a3442; --chip:#1b2330;
+  --accent:#6f9dff; --accent-fg:#0b1220;
+  --ok:#3fcf86; --ok-soft:#123323; --bad:#ff6b6b; --bad-soft:#3a1717;
+  color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --scene:#0e131a; --table:#1a212b;
+  --panel:rgba(18,24,32,.9); --panel-solid:#121820;
+  --fg:#e7ecf3; --muted:#95a2b4; --line:#2a3442; --chip:#1b2330;
+  --accent:#6f9dff; --accent-fg:#0b1220;
+  --ok:#3fcf86; --ok-soft:#123323; --bad:#ff6b6b; --bad-soft:#3a1717;
+  color-scheme:dark; }
+
+html,body{height:100%}
+body{background:var(--scene);color:var(--fg);font-family:var(--f-body);overflow:hidden}
+.app{position:fixed;inset:0}
+#stage{position:absolute;inset:0;touch-action:none}
+#stage canvas{display:block;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.tag{font:500 11px/1 var(--f-mono);color:var(--fg);background:var(--panel-solid);border:1px solid var(--line);
+  padding:4px 7px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.12);display:flex;gap:6px;align-items:center}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+
+.hud{position:absolute;top:calc(16px + env(safe-area-inset-top,0px));left:calc(16px + env(safe-area-inset-left,0px));
+  display:flex;flex-direction:column;gap:8px;max-width:min(440px,calc(100% - 32px));pointer-events:none}
+.banner{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:var(--panel);
+  border:1px solid var(--line);transition:background .25s,border-color .25s}
+.banner .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none;transition:background .2s,box-shadow .2s}
+.banner .txt{font:700 17px/1.15 var(--f-display);letter-spacing:.04em}
+.banner .sub{font:400 12px/1.3 var(--f-mono);color:var(--muted);margin-top:3px}
+.banner.ok{background:var(--ok-soft);border-color:var(--ok)} .banner.ok .dot{background:var(--ok);box-shadow:0 0 12px var(--ok)} .banner.ok .txt{color:var(--ok)}
+.banner.bad{background:var(--bad-soft);border-color:var(--bad)} .banner.bad .dot{background:var(--bad);box-shadow:0 0 12px var(--bad)} .banner.bad .txt{color:var(--bad)}
+.banner.busy .dot{background:var(--accent);animation:pulse .7s infinite alternate}
+@keyframes pulse{to{opacity:.3}}
+.count{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.count i{display:block;height:100%;width:0;background:var(--ok)}
+.hint{position:absolute;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  font:400 12px var(--f-mono);color:var(--muted);pointer-events:none}
+
+.panel{position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:calc(16px + env(safe-area-inset-right,0px));
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));width:372px;overflow:auto;background:var(--panel);
+  border:1px solid var(--line);border-radius:16px;
+  display:flex;flex-direction:column}
+.panel header{padding:18px 18px 12px}
+.eyebrow{font:500 11px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font:700 22px/1.15 var(--f-display);margin:6px 0 0;text-wrap:balance}
+.actions{position:sticky;top:0;z-index:2;background:var(--panel-solid);padding:12px 18px;border-block:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{font:600 13px/1.2 var(--f-body);border-radius:10px;padding:11px 10px;cursor:pointer;border:1.5px solid var(--line);background:var(--chip);color:var(--fg);
+  display:flex;align-items:center;gap:8px;justify-content:center;text-align:left;transition:transform .08s,background .2s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible,.chip:focus-visible,.comp:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.btn.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
+.btn svg{flex:none}
+.sound{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font:400 12px var(--f-mono);color:var(--muted)}
+section{padding:14px 18px;border-bottom:1px solid var(--line)}
+section:last-child{border-bottom:0}
+h2{font:600 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.io div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;background:var(--chip);font-size:12px}
+.io b{font:600 12px var(--f-mono);font-variant-numeric:tabular-nums}
+.io b.on-g{color:var(--ok)} .io b.on-r{color:var(--bad)} .io b.on-a{color:var(--accent)}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.35;padding:6px 8px;border-radius:8px;color:var(--muted);transition:background .2s,color .2s}
+ol.steps li::before{content:counter(s);flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--f-mono);border:1px solid var(--line)}
+ol.steps li.on{background:var(--chip);color:var(--fg)}
+ol.steps li.on::before{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+ol.steps li.on.g::before{background:var(--ok);border-color:var(--ok);color:#fff}
+ol.steps li.on.r::before{background:var(--bad);border-color:var(--bad);color:#fff}
+.serial{font:400 11.5px/1.55 var(--f-mono);background:#0b0f14;color:#b8f5c8;border-radius:10px;padding:10px 12px;min-height:118px;overflow:hidden}
+.serial .r{color:#ff9a9a} .serial .b{color:#9cc0ff} .serial .d{color:#6b7a8c}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 12px var(--f-body);padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--fg);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.toggles{margin-top:10px}
+.comps{display:flex;flex-direction:column;gap:2px}
+.comp{all:unset;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 8px;border-radius:8px}
+.comp:hover{background:var(--chip)}
+.comp span{font-size:13px;font-weight:500} .comp small{grid-column:1;font:400 11px var(--f-mono);color:var(--muted)}
+.comp em{grid-row:1/3;grid-column:2;align-self:center;font:500 11px var(--f-mono);color:var(--accent);font-style:normal}
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:600 11px var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+td.m{font-family:var(--f-mono)}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2)}
+details summary{cursor:pointer;font:600 12px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);list-style:none;display:flex;justify-content:space-between}
+details summary::after{content:"+"} details[open] summary::after{content:"−"}
+pre.code{font:400 11px/1.5 var(--f-mono);background:#0b0f14;color:#d6e2f0;border-radius:10px;padding:12px;overflow:auto;max-height:340px;margin:10px 0 8px}
+.note{font-size:12px;line-height:1.45;color:var(--muted);margin:8px 0 0;max-width:65ch}
+.copy{font:500 12px var(--f-body)}
+
+@media (max-width:760px){
+  .panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:50%;border-radius:16px 16px 0 0;border-bottom:0;
+    padding-bottom:env(safe-area-inset-bottom,0px)}
+  .panel header{padding:12px 16px 8px} h1{font-size:18px}
+  .actions{padding:10px 16px} section{padding:12px 16px}
+  .hint{display:none}
+  .banner .txt{font-size:15px}
+}
+@media (prefers-reduced-motion: reduce){ .banner.busy .dot{animation:none} }
+.back{display:inline-block;margin-top:6px;font:500 13px var(--f-body);color:var(--accent);text-decoration:none}
+.back:hover{text-decoration:underline}
+</style>
+
+<div class="app">
+  <div id="stage" aria-label="Modelo 3D de la maqueta. Arrastra para rotar, rueda o pellizco para acercar."></div>
+  <div id="labels"></div>
+
+  <div class="hud" aria-live="polite">
+    <div class="banner" id="banner">
+      <span class="dot"></span>
+      <div><div class="txt" id="bannerTxt">LISTO · ACERQUE UNA TARJETA</div><div class="sub" id="bannerSub">Lector RC522 esperando tarjeta</div></div>
+    </div>
+    <div class="count" id="count" hidden><i id="countBar"></i></div>
+  </div>
+  <div class="hint">Arrastrar: rotar · Rueda/pellizco: zoom · Clic derecho: desplazar · <span id="fps"></span></div>
+
+  <aside class="panel" id="panel">
+    <header>
+      <div class="eyebrow">Maqueta 1:1 · Base MDF 40 × 25 cm</div>
+      <h1>Sistema de control de acceso RFID</h1>
+      <a class="back" href="./">← Volver al proyecto</a>
+    </header>
+
+    <div class="actions">
+      <button class="btn ok" id="btnOk" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        Tarjeta autorizada</button>
+      <button class="btn bad" id="btnBad" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        Tarjeta no autorizada</button>
+      <label class="sound" for="snd"><span>Sonido del buzzer y el servo</span><input type="checkbox" id="snd" checked></label>
+    </div>
+
+    <section>
+      <h2>Salidas del Arduino</h2>
+      <div class="io">
+        <div>LED verde · D7 <b id="ioG">OFF</b></div>
+        <div>LED rojo · D8 <b id="ioR">OFF</b></div>
+        <div>Buzzer · D4 <b id="ioZ">OFF</b></div>
+        <div>Puerta <b id="ioD">CERRADA</b></div>
+        <div>Servo · D5 <b id="ioS1">107°</b></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Secuencia</h2>
+      <ol class="steps" id="steps">
+        <li>Se acerca una tarjeta RFID al lector.</li>
+        <li>El RC522 detecta la tarjeta y lee su UID.</li>
+        <li>El Arduino compara el UID con la lista autorizada.</li>
+        <li class="g">Válida: LED verde ON y el servo abre la puerta (107° → 1°).</li>
+        <li class="g">La puerta permanece abierta 3 segundos.</li>
+        <li class="g">La puerta se cierra sola, más despacio.</li>
+        <li class="r">No válida: LED rojo ON, suena el buzzer y la puerta sigue cerrada.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Monitor serie · 9600 baudios</h2>
+      <div class="serial" id="serial"><div class="d">&gt; Sistema listo. Esperando tarjeta…</div></div>
+    </section>
+
+    <section>
+      <h2>Vistas</h2>
+      <div class="row" id="views">
+        <button class="chip" data-view="general" type="button">General</button>
+        <button class="chip" data-view="frente" type="button">Frente</button>
+        <button class="chip" data-view="servos" type="button">Servo</button>
+        <button class="chip" data-view="lector" type="button">Lector</button>
+        <button class="chip" data-view="electronica" type="button">Electrónica</button>
+        <button class="chip" data-view="arriba" type="button">Planta</button>
+      </div>
+      <div class="row toggles">
+        <button class="chip" id="tLabels" aria-pressed="true" type="button">Etiquetas</button>
+        <button class="chip" id="tWires" aria-pressed="true" type="button">Cables</button>
+        <button class="chip" id="tSpin" aria-pressed="false" type="button">Giro automático</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Componentes · toca para enfocar</h2>
+      <div class="comps" id="comps"></div>
+    </section>
+
+    <section>
+      <h2>Conexiones</h2>
+      <div class="tblwrap">
+        <table>
+          <thead><tr><th>Desde</th><th>Hacia</th><th>Cable</th></tr></thead>
+          <tbody>
+            <tr><td>RC522 SDA</td><td class="m">D10</td><td><span class="sw" style="background:#f2f2f2"></span>blanco</td></tr>
+            <tr><td>RC522 SCK</td><td class="m">D13</td><td><span class="sw" style="background:#ff8a1f"></span>naranja</td></tr>
+            <tr><td>RC522 MOSI</td><td class="m">D11</td><td><span class="sw" style="background:#22b14c"></span>verde</td></tr>
+            <tr><td>RC522 MISO</td><td class="m">D12</td><td><span class="sw" style="background:#2f7cf6"></span>azul</td></tr>
+            <tr><td>RC522 RST</td><td class="m">D9</td><td><span class="sw" style="background:#a54bd6"></span>morado</td></tr>
+            <tr><td>RC522 3.3V / GND</td><td class="m">3.3V / GND</td><td><span class="sw" style="background:#e53935"></span>rojo / negro</td></tr>
+            <tr><td>Servo (señal)</td><td class="m">D5</td><td><span class="sw" style="background:#f5c518"></span>amarillo</td></tr>
+            <tr><td>Servo V+ / GND</td><td class="m">Fuente 5 V</td><td>rojo / marrón</td></tr>
+            <tr><td>LED verde + 220 Ω</td><td class="m">D7</td><td><span class="sw" style="background:#22b14c"></span>verde</td></tr>
+            <tr><td>LED rojo + 220 Ω</td><td class="m">D8</td><td><span class="sw" style="background:#c0392b"></span>rojo oscuro</td></tr>
+            <tr><td>Buzzer (+)</td><td class="m">D4</td><td><span class="sw" style="background:#2f7cf6"></span>azul</td></tr>
+            <tr><td>GND Arduino</td><td class="m">GND fuente</td><td><span class="sw" style="background:#1b1b1b"></span>negro (tierra común)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">El servo se alimenta de la fuente externa de 5 V, no del pin 5V del Arduino: al arrancar pide picos de corriente que pueden reiniciar la placa. La tierra de la fuente y la del Arduino van unidas.</p>
+    </section>
+
+    <section>
+      <details id="codeBox">
+        <summary>Código Arduino</summary>
+        <pre class="code" id="code"></pre>
+        <button class="chip copy" id="copyBtn" type="button">Copiar código</button>
+        <p class="note">Librerías: MFRC522 (de miguelbalboa) y Servo. Es el código que corre en la maqueta. Para otra tarjeta, lee su UID en el Monitor serie y cámbialo en uidAutorizado[].</p>
+      </details>
+    </section>
+  </aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script>
+"use strict";
+const CODE = `#include <SPI.h>
+#include <MFRC522.h>
+#include <Servo.h>
+
+#define SS_PIN     10
+#define RST_PIN     9
+#define SERVO_PIN   5
+#define LED_VERDE   7
+#define LED_ROJO    8
+#define BUZZER      4
+
+// Posición de la puerta cerrada. Se deja en 90 (la mitad del recorrido) para que
+// haya margen hacia los dos lados. Para afinarla: abre el Monitor Serie (9600),
+// escribe un número de 0 a 180 y Enter; el servo va a ese ángulo. Cuando la
+// puerta quede bien cerrada, pon aquí ese número y vuelve a subir el código.
+#define ANGULO_CERRADA  107
+
+// Cuántos grados se abre y hacia qué lado:
+//  -1 = abre bajando el ángulo (90 -> 0)   ·   +1 = abre subiendo (90 -> 180)
+// Si abre hacia el lado equivocado, cambia solo el signo.
+#define GRADOS_APERTURA 106     // 107 -> 1 (abierta en 1)
+#define SENTIDO         -1
+#define ANGULO_ABIERTA  constrain(ANGULO_CERRADA + SENTIDO * GRADOS_APERTURA, 0, 180)
+
+// Velocidad de la puerta: milisegundos por cada grado (más grande = más lenta)
+#define MS_ABRIR   15     // 90 grados en 1,4 s aprox.
+#define MS_CERRAR  30     // 90 grados en 2,7 s aprox.
+
+MFRC522 rfid(SS_PIN, RST_PIN);
+Servo puerta;
+
+// UID de la tarjeta autorizada (ejemplo)
+byte uidAutorizado[4] = {0x7A, 0xEE, 0xF2, 0x06};
+
+// Mueve el servo grado a grado para que la puerta no dé el golpe
+void mover(int destino, int msPorGrado) {
+  int angulo = puerta.read();
+  while (angulo != destino) {
+    angulo += (destino > angulo) ? 1 : -1;
+    puerta.write(angulo);
+    delay(msPorGrado);
+  }
+}
+
+void cerrar() { mover(ANGULO_CERRADA, MS_CERRAR); }
+void abrir()  { mover(ANGULO_ABIERTA, MS_ABRIR); }
+
+bool esAutorizada() {
+  if (rfid.uid.size != 4) return false;
+  for (byte i = 0; i < 4; i++)
+    if (rfid.uid.uidByte[i] != uidAutorizado[i]) return false;
+  return true;
+}
+
+void setup() {
+  Serial.begin(9600);
+  SPI.begin();
+  rfid.PCD_Init();
+  pinMode(LED_VERDE, OUTPUT);
+  pinMode(LED_ROJO, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  puerta.write(ANGULO_CERRADA);   // arranca cerrada
+  puerta.attach(SERVO_PIN);
+  Serial.println("Sistema listo. Esperando tarjeta...");
+  Serial.println("(Calibrar: escribe un angulo de 0 a 180 y Enter)");
+}
+
+// Si el lector se reinicia (cable flojo o bajón de corriente) la antena queda
+// apagada y no vuelve a leer: se revisa cada segundo y se enciende otra vez
+void revisarLector() {
+  static unsigned long ultima = 0;
+  if (millis() - ultima < 1000) return;
+  ultima = millis();
+  byte version = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  if (version == 0x00 || version == 0xFF) {
+    Serial.println("LECTOR SIN COMUNICACION: revisa sus cables");
+    rfid.PCD_Init();
+  } else if ((rfid.PCD_ReadRegister(MFRC522::TxControlReg) & 0x03) != 0x03) {
+    Serial.println("El lector se reinicio: encendido de nuevo");
+    rfid.PCD_Init();
+  }
+}
+
+// Calibración: un número de 0 a 180 escrito en el Monitor Serie mueve el servo ahí
+void revisarCalibracion() {
+  if (!Serial.available()) return;
+  int angulo = Serial.parseInt();
+  while (Serial.available()) Serial.read();   // descarta el Enter
+  if (angulo < 0 || angulo > 180) return;
+  mover(angulo, MS_CERRAR);
+  Serial.print("Servo en ");
+  Serial.print(angulo);
+  Serial.println(" grados");
+}
+
+void loop() {
+  revisarLector();
+  revisarCalibracion();
+  if (!rfid.PICC_IsNewCardPresent()) return;
+  if (!rfid.PICC_ReadCardSerial()) return;
+
+  Serial.print("UID:");
+  for (byte i = 0; i < rfid.uid.size; i++) {
+    Serial.print(rfid.uid.uidByte[i] < 0x10 ? " 0" : " ");
+    Serial.print(rfid.uid.uidByte[i], HEX);
+  }
+  Serial.println();
+
+  if (esAutorizada()) {
+    Serial.println("ACCESO AUTORIZADO");
+    digitalWrite(LED_VERDE, HIGH);
+    abrir();
+    delay(3000);              // abierta 3 segundos
+    cerrar();
+    delay(600);
+    digitalWrite(LED_VERDE, LOW);
+  } else {
+    Serial.println("ACCESO DENEGADO");
+    digitalWrite(LED_ROJO, HIGH);
+    for (int i = 0; i < 3; i++) {   // buzzer pasivo
+      tone(BUZZER, 2000, 180);
+      delay(300);
+    }
+    delay(1000);
+    digitalWrite(LED_ROJO, LOW);
+  }
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+}`;
+document.getElementById('code').textContent = CODE;
+document.getElementById('copyBtn').addEventListener('click', e => {
+  const b = e.currentTarget;
+  const done = () => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar código', 1600); };
+  try {
+    navigator.clipboard.writeText(CODE).then(done, () => selectCode());
+  } catch (err) { selectCode(); }
+  function selectCode(){ const r = document.createRange(); r.selectNodeContents(document.getElementById('code')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selecciona y copia (Ctrl+C)'; }
+});
+
+if (!window.THREE) {
+  document.getElementById('bannerTxt').textContent = 'NO SE PUDO CARGAR THREE.JS';
+  document.getElementById('bannerSub').textContent = 'Revisa la conexión a internet y recarga la página.';
+} else {
+  (async () => {
+    try {
+      await Promise.race([
+        Promise.all(['700 80px "Space Grotesk"', '600 40px "IBM Plex Sans"', '500 30px "IBM Plex Mono"', '600 30px "IBM Plex Mono"'].map(f => document.fonts.load(f))),
+        new Promise(r => setTimeout(r, 1800))
+      ]);
+    } catch (e) {}
+    init();
+  })();
+}
+
+function init(){
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+
+/* ---------- Renderer / escena ---------- */
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+let pr = Math.min(devicePixelRatio, 1.5), dirty = 3;
+renderer.setPixelRatio(pr);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+stage.appendChild(renderer.domElement);
+
+const labelRenderer = new THREE.CSS2DRenderer();
+document.getElementById('labels').appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
+camera.position.set(30, 27, 40);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(1, 6, -1);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 6; controls.maxDistance = 130;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.autoRotateSpeed = 0.8;
+
+if (THREE.RoomEnvironment) {
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+}
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, THREE.RoomEnvironment ? 0.35 : 0.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.55);
+sun.position.set(22, 42, 26);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 140 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xc8dcff, 0.35); fill.position.set(-30, 18, -12); scene.add(fill);
+
+/* ---------- Utilidades ---------- */
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+function canvasTex(w, h, draw){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = maxAniso;
+  return t;
+}
+const std = (hex, rough = .5, metal = 0, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: lin(hex), roughness: rough, metalness: metal }, extra));
+const phys = (hex, extra = {}) => { delete extra.clearcoat; return new THREE.MeshStandardMaterial(Object.assign({ color: lin(hex), roughness: .2, metalness: 0 }, extra)); };
+const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const C = (r1, r2, h, s = 20) => new THREE.CylinderGeometry(r1, r2, h, s);
+function mk(geo, mat, x = 0, y = 0, z = 0, parent = scene, shadow = true){
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+  m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
+}
+function rcol(w, d, h, r, mat){ // prisma con aristas verticales redondeadas, base en y=0
+  const s = new THREE.Shape(), x = -w / 2, y = -d / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 6 });
+  g.rotateX(-Math.PI / 2);
+  return new THREE.Mesh(g, mat);
+}
+function topPlane(w, d, tex, x, y, z, parent = scene, extra = {}){
+  const m = mk(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial(Object.assign({ map: tex, roughness: .55 }, extra)), x, y, z, parent, false);
+  m.rotation.x = -Math.PI / 2; return m;
+}
+// grupo montado en planta con giro -90°: x local → +Z mundo, z local → −X mundo
+function mount(cx, cy, cz, L, W){
+  const g = new THREE.Group(); g.position.set(cx, cy, cz); g.rotation.y = -Math.PI / 2; scene.add(g);
+  const inner = new THREE.Group(); inner.position.set(-L / 2, 0, -W / 2); g.add(inner);
+  return { g, inner, w: (lx, ly, lz) => V(cx - (lz - W / 2), cy + ly, cz + (lx - L / 2)) };
+}
+
+/* ---------- Materiales ---------- */
+const mdfTex = canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#b98f62'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) {
+    const v = Math.random();
+    g.fillStyle = v > .5 ? 'rgba(255,235,200,.10)' : 'rgba(90,55,25,.10)';
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1);
+  }
+});
+mdfTex.wrapS = mdfTex.wrapT = THREE.RepeatWrapping; mdfTex.repeat.set(3, 2);
+const MAT = {
+  mdf: new THREE.MeshStandardMaterial({ map: mdfTex, roughness: .9 }),
+  white: phys('#f4f6f9'),
+  black: phys('#15181d', { roughness: .3 }),
+  walk: phys('#59616c', { roughness: .45, clearcoat: .5 }),
+  blue: phys('#1f5fe0', { emissive: lin('#0b2f8f'), emissiveIntensity: .35 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: lin('#6b9bf0'), roughness: .05, transparent: true, opacity: .4, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }),
+  clear: new THREE.MeshPhysicalMaterial({ color: lin('#e8f2ff'), roughness: .05, transparent: true, opacity: .22, clearcoat: 1, depthWrite: false }),
+  metal: std('#c8cdd5', .28, .9),
+  gold: std('#d6a83f', .3, 1),
+  plastic: std('#1b1d21', .55),
+  dark: std('#2b2e33', .6),
+  nylon: std('#efe8d6', .6),
+  servo: new THREE.MeshPhysicalMaterial({ color: lin('#2c66d9'), roughness: .35, transparent: true, opacity: .93, clearcoat: .5 }),
+  horn: std('#f6f6f2', .4),
+  bb: std('#f2f1ec', .6),
+  pcbSide: std('#0a5f68', .6),
+  rcSide: std('#173f8f', .6),
+};
+const wireMats = {};
+const wireMat = hex => wireMats[hex] || (wireMats[hex] = std(hex, .45));
+
+/* ---------- Mesa y base ---------- */
+const table = mk(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: .95 }), 0, -1.8, 0, scene, false);
+table.rotation.x = -Math.PI / 2;
+mk(B(40, 1.8, 25), MAT.mdf, 0, -0.9, 0);
+mk(B(10.8, 0.3, 25), MAT.walk, 0, 0.15, 0);
+topPlane(10.8, 25, canvasTex(432, 1000, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 6; g.setLineDash([36, 24]);
+  g.beginPath(); g.moveTo(22, 0); g.lineTo(22, h); g.moveTo(w - 22, 0); g.lineTo(w - 22, h); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = 'rgba(255,255,255,.9)'; // línea de parada frente al lector (z≈+1)
+  g.fillRect(40, 520, w - 80, 10);
+  g.fillStyle = 'rgba(255,255,255,.8)';
+  [760, 860].forEach(y => { g.beginPath(); g.moveTo(w / 2, y - 60); g.lineTo(w / 2 + 50, y); g.lineTo(w / 2 + 18, y); g.lineTo(w / 2 + 18, y + 40); g.lineTo(w / 2 - 18, y + 40); g.lineTo(w / 2 - 18, y); g.lineTo(w / 2 - 50, y); g.closePath(); g.fill(); });
+  g.font = '700 44px "Space Grotesk", Arial, sans-serif'; g.textAlign = 'center';
+  g.fillText('ENTRADA', w / 2, 960);
+  g.fillStyle = 'rgba(31,95,224,.9)'; g.font = '600 26px "IBM Plex Mono", monospace';
+  g.fillText('PRESENTE SU TARJETA', w / 2, 590);
+}), 0, 0.302, 0, scene, { transparent: true, roughness: .4 });
+
+/* ---------- Columnas, dintel y letreros ---------- */
+for (const s of [-1, 1]) {
+  const x = s * 9;
+  const pl = rcol(4.3, 4.3, 0.6, .25, MAT.black); pl.position.set(x, 0, -4); pl.castShadow = pl.receiveShadow = true; scene.add(pl);
+  const col = rcol(4, 4, 15.4, .35, MAT.white); col.position.set(x, 0.6, -4); col.castShadow = col.receiveShadow = true; scene.add(col);
+  mk(B(0.04, 13.5, 0.7), MAT.blue, x + s * 2.0, 8.4, -4);             // franja azul exterior
+  mk(B(0.7, 13.5, 0.04), MAT.blue, x - s * 0.9, 8.4, -6.0);           // franja azul trasera
+}
+const lintelTex = canvasTex(2300, 300, (g, w, h) => {
+  g.fillStyle = '#121418'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#1f5fe0'; g.fillRect(0, h - 22, w, 22);
+  g.fillStyle = '#ffffff'; g.font = '700 150px "Space Grotesk", Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if ('letterSpacing' in g) g.letterSpacing = '12px';
+  g.fillText('CONTROL DE ACCESO', w / 2, h / 2 - 8);
+  g.fillStyle = '#6f9dff'; g.font = '500 34px "IBM Plex Mono", monospace';
+  g.textAlign = 'left'; g.fillText('RFID 13,56 MHz', 40, 44);
+  g.textAlign = 'right'; g.fillText('ARDUINO UNO R3', w - 40, 44);
+});
+const lintelMats = [MAT.black, MAT.black, MAT.black, MAT.black, new THREE.MeshPhysicalMaterial({ map: lintelTex, roughness: .25, clearcoat: 1 }), MAT.black];
+mk(B(23, 3, 4.4), lintelMats, 0, 17.5, -4);
+
+function signTex(main, color, icon){
+  return canvasTex(1240, 440, (g, w, h) => {
+    g.fillStyle = '#0d1014'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = color; g.lineWidth = 14; g.strokeRect(18, 18, w - 36, h - 36);
+    g.fillStyle = color; g.beginPath(); g.arc(190, h / 2, 110, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#0d1014'; g.lineWidth = 30; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+    if (icon === 'ok') { g.moveTo(135, 225); g.lineTo(180, 270); g.lineTo(255, 175); }
+    else { g.moveTo(145, 175); g.lineTo(235, 265); g.moveTo(235, 175); g.lineTo(145, 265); }
+    g.stroke();
+    g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.font = '600 86px "Space Grotesk", Arial, sans-serif'; g.fillText('ACCESO', 345, 150);
+    g.font = '700 116px "Space Grotesk", Arial, sans-serif'; g.fillText(main, 340, 285);
+  });
+}
+function makeSign(tex, x){
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .08, roughness: .2 });
+  const edge = phys('#20242b');
+  const m = mk(B(6.2, 2.2, 0.3), [edge, edge, edge, edge, mat, mat], x, 14.25, -3.7);
+  for (const dx of [-2.4, 2.4]) mk(C(.06, .06, 0.6, 8), MAT.metal, x + dx, 15.65, -3.7);
+  return mat;
+}
+const signOk = makeSign(signTex('AUTORIZADO', '#2fd27f', 'ok'), -3.3);
+const signBad = makeSign(signTex('DENEGADO', '#ff4d4d', 'bad'), 3.3);
+const signOkLight = { intensity: 0 }, signBadLight = { intensity: 0 };
+
+/* ---------- Servo SG90 y puerta ---------- */
+function servoLabel(){
+  return canvasTex(342, 340, (g, w, h) => {
+    g.fillStyle = '#2c66d9'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(20, 90, w - 40, 150);
+    g.fillStyle = '#16367a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 70px "Space Grotesk", Arial, sans-serif'; g.fillText('SG90', w / 2, 150);
+    g.font = '500 30px "IBM Plex Mono", monospace'; g.fillText('9g micro servo', w / 2, 208);
+  });
+}
+const servoSideMat = new THREE.MeshPhysicalMaterial({ map: servoLabel(), roughness: .35, clearcoat: .5 });
+const SERVO_Y = 0.15;
+function buildServo(side){
+  const g = new THREE.Group(); g.position.set(side * 6.2, SERVO_Y, -4); scene.add(g);
+  // soporte de acrílico blanco
+  mk(B(1.3, 0.15, 3.5), MAT.white, 0, -0.075, 0.54, g);
+  mk(B(1.3, 1.59, 0.45), MAT.white, 0, 0.795, -0.84, g);
+  for (const px of [-.475, .475]) mk(B(.35, 1.59, .45), MAT.white, px, .795, 1.92, g); // dos postes: hueco para el cable
+  // cuerpo 22,8 × 12,2 × 22,7 mm
+  mk(B(1.22, 2.27, 2.28), [servoSideMat, servoSideMat, MAT.servo, MAT.servo, MAT.servo, MAT.servo], 0, 1.135, 0.54, g);
+  mk(B(1.22, 0.25, 3.22), MAT.servo, 0, 1.715, 0.54, g);         // pestañas
+  for (const z of [-0.84, 1.92]) mk(C(.1, .1, .12, 10), MAT.metal, 0, 1.9, z, g);
+  mk(C(.58, .58, .4, 28), MAT.servo, 0, 2.47, 0, g);             // torre del eje
+  mk(C(.3, .3, .2, 18), MAT.servo, 0, 2.37, 0.62, g);
+  mk(C(.24, .24, .28, 16), MAT.horn, 0, 2.81, 0, g);             // eje
+  return g;
+}
+const servoL = buildServo(-1);
+
+const HORN_Y = SERVO_Y + 2.95;
+function buildDoor(side, W){
+  const dir = -side;
+  const pivot = new THREE.Group(); pivot.position.set(side * 6.2, 0, -4); scene.add(pivot);
+  const y0 = HORN_Y + 0.22, y1 = 11.6, cx = dir * (0.2 + W / 2);
+  // brazo del servo (horn) atornillado a la puerta
+  mk(B(1.9, 0.15, 0.5), MAT.horn, dir * 0.7, HORN_Y, 0, pivot);
+  mk(C(.32, .32, .16, 20), MAT.horn, 0, HORN_Y, 0, pivot);
+  mk(B(1.2, 0.22, 0.5), MAT.white, dir * 0.9, HORN_Y + 0.18, 0, pivot);
+  mk(C(.12, .12, 12.3 - HORN_Y, 12), MAT.metal, 0, (HORN_Y + 12.3) / 2, 0, pivot); // eje de bisagra
+  // marco blanco + acrílico azul
+  const fh = y1 - y0;
+  mk(B(0.42, fh, 0.36), MAT.white, dir * 0.41, (y0 + y1) / 2, 0, pivot);
+  mk(B(0.42, fh, 0.36), MAT.white, dir * (0.2 + W - 0.21), (y0 + y1) / 2, 0, pivot);
+  mk(B(W, 0.45, 0.36), MAT.white, cx, y0 + 0.225, 0, pivot);
+  mk(B(W, 0.45, 0.36), MAT.white, cx, y1 - 0.225, 0, pivot);
+  mk(B(W - 0.8, 0.28, 0.38), MAT.blue, cx, (y0 + y1) / 2 + 0.4, 0, pivot);
+  const gl = mk(B(W - 0.8, fh - 0.9, 0.16), MAT.glass, cx, (y0 + y1) / 2, 0, pivot, false);
+  gl.renderOrder = 2;
+  return pivot;
+}
+const doorL = buildDoor(-1, 12.1);
+for (const s of [-1]) mk(B(0.85, 0.35, 0.8), MAT.white, s * 6.6, 12.2, -4); // soporte superior de la bisagra
+
+/* ---------- Arduino UNO R3 ---------- */
+const S2 = 200;
+const ARD = { cx: 15.5, cz: -7, L: 6.86, W: 5.34 };
+const ardTex = canvasTex(Math.round(ARD.L * S2), Math.round(ARD.W * S2), (g, w, h) => {
+  g.fillStyle = '#0b7d88'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(170,240,240,.12)'; g.lineWidth = 5;
+  for (let i = 0; i < 46; i++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); x += (Math.random() - .5) * 420; g.lineTo(x, y); y += (Math.random() - .5) * 320; g.lineTo(x, y); g.stroke(); }
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const rot = (t, x, y, size = 28) => { g.save(); g.translate(x * S2, y * S2); g.rotate(-Math.PI / 2); g.font = `600 ${size}px "IBM Plex Mono", monospace`; g.fillText(t, 0, 0); g.restore(); };
+  ['SCL', 'SDA', 'AREF', 'GND', '13', '12', '~11', '~10', '~9', '8'].forEach((t, i) => rot(t, 1.74 + i * .254, 4.72));
+  ['7', '~6', '~5', '4', '~3', '2', 'TX1', 'RX0'].forEach((t, i) => rot(t, 4.4 + i * .254, 4.72));
+  ['', 'IOREF', 'RESET', '3.3V', '5V', 'GND', 'GND', 'VIN'].forEach((t, i) => rot(t, 2.6 + i * .254, 0.66));
+  ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].forEach((t, i) => rot(t, 4.64 + i * .254, 0.6));
+  g.font = '600 34px "IBM Plex Mono", monospace';
+  g.fillText('DIGITAL (PWM~)', 4.0 * S2, 4.22 * S2);
+  g.fillText('POWER', 3.5 * S2, 1.08 * S2); g.fillText('ANALOG IN', 5.27 * S2, 1.02 * S2);
+  g.font = '700 128px "Space Grotesk", Arial, sans-serif'; g.fillText('UNO', 5.0 * S2, 2.6 * S2);
+  g.font = '600 46px "Space Grotesk", Arial, sans-serif'; g.fillText('ARDUINO  R3', 5.0 * S2, 3.22 * S2);
+  g.font = '600 26px "IBM Plex Mono", monospace';
+  g.fillText('L', 2.85 * S2, 4.35 * S2); g.fillText('TX', 2.88 * S2, 4.0 * S2); g.fillText('RX', 2.88 * S2, 3.75 * S2);
+  g.fillText('ON', 5.6 * S2, 4.2 * S2); g.fillText('ICSP', 6.45 * S2, 2.12 * S2);
+});
+const ard = mount(ARD.cx, 0, ARD.cz, ARD.L, ARD.W);
+const PCB_Y = 0.5, TOP = 0.66;
+for (const [x, z] of [[0.75, 0.6], [6.3, 0.6], [6.3, 4.7], [0.75, 4.6]]) mk(C(.16, .16, PCB_Y, 12), MAT.nylon, x, PCB_Y / 2, z, ard.inner);
+mk(B(ARD.L, .16, ARD.W), MAT.pcbSide, ARD.L / 2, PCB_Y + .08, ARD.W / 2, ard.inner);
+topPlane(ARD.L, ARD.W, ardTex, ARD.L / 2, TOP + .002, ARD.W / 2, ard.inner);
+function femaleHeader(parent, x0, z, n, h = .85){
+  mk(B(n * .254, h, .25), MAT.plastic, x0 + (n - 1) * .254 / 2, TOP + h / 2, z, parent);
+  for (let i = 0; i < n; i++) mk(B(.1, .01, .1), std('#000000', .9), x0 + i * .254, TOP + h + .006, z, parent, false);
+}
+femaleHeader(ard.inner, 1.74, 5.1, 10); femaleHeader(ard.inner, 4.4, 5.1, 8);
+femaleHeader(ard.inner, 2.6, 0.24, 8); femaleHeader(ard.inner, 4.64, 0.24, 6);
+mk(B(3.65, .1, .95), MAT.dark, 4.75, TOP + .05, 1.45, ard.inner);
+mk(B(3.5, .32, .72), MAT.plastic, 4.75, TOP + .26, 1.45, ard.inner);           // ATmega328P DIP-28
+for (let i = 0; i < 14; i++) for (const s of [-1, 1]) mk(B(.06, .2, .1), MAT.metal, 3.1 + i * .254, TOP + .12, 1.45 + s * .4, ard.inner, false);
+mk(B(1.05, .32, .42), MAT.metal, 2.9, TOP + .16, 2.2, ard.inner);               // cristal 16 MHz
+mk(B(.7, .12, .7), MAT.plastic, 1.95, TOP + .06, 3.0, ard.inner);               // ATmega16U2
+mk(B(1.6, 1.1, 1.2), MAT.metal, 0.18, TOP + .55, 3.85, ard.inner);              // USB-B
+mk(B(1.45, 1.1, 0.9), MAT.plastic, 0.4, TOP + .55, 0.95, ard.inner);            // jack DC
+for (const z of [0.55, 1.3]) { mk(C(.28, .28, .55, 16), MAT.dark, 1.62, TOP + .275, z, ard.inner); mk(C(.28, .28, .02, 16), MAT.metal, 1.62, TOP + .56, z, ard.inner, false); }
+mk(B(.6, .32, .6), MAT.metal, 1.05, TOP + .16, 4.8, ard.inner);                 // botón reset
+mk(C(.17, .17, .12, 14), std('#d33a2c', .5), 1.05, TOP + .38, 4.8, ard.inner);
+mk(B(.5, .25, .75), MAT.plastic, 6.45, TOP + .125, 2.7, ard.inner);             // ICSP
+function smdLed(hex, x, z){ const m = std(hex, .4, 0, { emissive: lin(hex), emissiveIntensity: 0 }); mk(B(.16, .08, .1), m, x, TOP + .04, z, ard.inner, false); return m; }
+const ledL = smdLed('#ffb000', 2.55, 4.35), ledTX = smdLed('#ffb000', 2.55, 4.0), ledRX = smdLed('#ffb000', 2.55, 3.75), ledOn = smdLed('#33ff66', 5.6, 3.9);
+ledOn.emissiveIntensity = 2.2;
+const DPIN = { 13: 2.756, 12: 3.010, 11: 3.264, 10: 3.518, 9: 3.772, 8: 4.026, 7: 4.4, 6: 4.654, 5: 4.908, 4: 5.162, GND: 2.502 };
+const PPIN = { '3V3': 3.362, '5V': 3.616, GND: 3.870 };
+const dig = n => ard.w(DPIN[n], TOP + .85, 5.1);
+const pow = k => ard.w(PPIN[k], TOP + .85, 0.24);
+
+/* ---------- Protoboard 400 puntos ---------- */
+const BB = { cx: 15.5, cz: 2.2, L: 8.25, W: 5.5, H: 0.85 };
+const ROWZ = r => r < 5 ? 1.4 + r * .254 : 3.084 + (r - 5) * .254;
+const RAIL = { 'T-': .42, 'T+': .68, 'B+': 4.82, 'B-': 5.08 };
+const colX = c => .6 + c * .254;
+const bbTex = canvasTex(BB.L * S2, BB.W * S2, (g, w, h) => {
+  g.fillStyle = '#f3f2ed'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#dad8cf'; g.fillRect(0, 2.58 * S2, w, .34 * S2);
+  const line = (y, c) => { g.fillStyle = c; g.fillRect(.4 * S2, y * S2, w - .8 * S2, 6); };
+  line(.24, '#2f6fe0'); line(.86, '#e0352f'); line(4.64, '#e0352f'); line(5.26, '#2f6fe0');
+  g.fillStyle = '#3b3b38';
+  const hole = (x, z) => g.fillRect(x * S2 - 9, z * S2 - 9, 18, 18);
+  for (let c = 0; c < 30; c++) {
+    for (let r = 0; r < 10; r++) hole(colX(c), ROWZ(r));
+    if (c % 6 !== 5) for (const k in RAIL) hole(colX(c), RAIL[k]);
+  }
+  g.fillStyle = '#7a7a74'; g.font = '500 26px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const c of [0, 4, 9, 14, 19, 24, 29]) { g.fillText(String(c + 1), colX(c) * S2, 1.16 * S2); g.fillText(String(c + 1), colX(c) * S2, 4.36 * S2); }
+  'abcdefghij'.split('').forEach((t, r) => { g.fillText(t, .26 * S2, ROWZ(r) * S2); g.fillText(t, (BB.L - .2) * S2, ROWZ(r) * S2); });
+  g.fillStyle = '#e0352f'; g.font = '700 30px "IBM Plex Mono", monospace'; g.fillText('+', .2 * S2, .7 * S2); g.fillText('+', .2 * S2, 4.82 * S2);
+  g.fillStyle = '#2f6fe0'; g.fillText('−', .2 * S2, .42 * S2); g.fillText('−', .2 * S2, 5.08 * S2);
+});
+const bb = mount(BB.cx, 0, BB.cz, BB.L, BB.W);
+mk(B(BB.L, BB.H, BB.W), MAT.bb, BB.L / 2, BB.H / 2, BB.W / 2, bb.inner);
+topPlane(BB.L, BB.W, bbTex, BB.L / 2, BB.H + .002, BB.W / 2, bb.inner, { roughness: .6 });
+const hole = (c, row) => bb.w(colX(c), BB.H, typeof row === 'number' ? ROWZ(row) : RAIL[row]);
+
+/* ---------- Cables ---------- */
+const wires = new THREE.Group(); scene.add(wires);
+// suelo bajo cada punto: mesa, base MDF o pasillo de acrílico (los cables se apoyan, no se hunden)
+const floorY = (x, z, r) => (Math.abs(x) <= 20 + r && Math.abs(z) <= 12.5 + r) ? (Math.abs(x) <= 5.4 + r + .02 ? .3 : 0) : -1.8;
+function tube(points, hex, r = .05, parent = wires){
+  let curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const dense = curve.getSpacedPoints(Math.max(40, Math.round(curve.getLength() * 10)));
+  let lifted = false;
+  dense.forEach(p => { const f = floorY(p.x, p.z, r) + r + .01; if (p.y < f) { p.y = f; lifted = true; } });
+  if (lifted) curve = new THREE.CatmullRomCurve3(dense, false, 'catmullrom', .5);
+  const seg = Math.max(30, Math.round(curve.getLength() * 7));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r, 8, false), wireMat(hex));
+  m.castShadow = true; parent.add(m); return m;
+}
+const housing = (p, parent = wires) => { mk(B(.24, .62, .24), MAT.plastic, p.x, p.y + .31, p.z, parent); return V(p.x, p.y + .62, p.z); };
+function dupont(a, b, hex, lift = 1.6, via = []){
+  const A = housing(a), Bp = housing(b);
+  const mid = A.clone().lerp(Bp, .5); mid.y = Math.max(A.y, Bp.y) + lift;
+  const pts = [A, A.clone().add(V(0, .5, 0)), ...(via.length ? via : [mid]), Bp.clone().add(V(0, .5, 0)), Bp];
+  return tube(pts, hex);
+}
+function jumper(a, b, hex, h = .32){
+  const d = b.clone().sub(a), up = V(0, h, 0);
+  tube([a, a.clone().add(up.clone().multiplyScalar(.75)), a.clone().addScaledVector(d, .2).add(up), a.clone().addScaledVector(d, .8).add(up), b.clone().add(up.clone().multiplyScalar(.75)), b], hex, .042);
+}
+function ribbon(pts, colors, gap = .08){
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const N = 220, samples = curve.getSpacedPoints(N), out = colors.map(() => []);
+  let prev = V(0, 0, 1);
+  for (let i = 0; i <= N; i++) {
+    const t = curve.getTangentAt(Math.min(i / N, 1));
+    const n = new THREE.Vector3().crossVectors(t, UP);
+    if (n.lengthSq() < .04) n.copy(prev); else { n.normalize(); if (n.dot(prev) < 0) n.negate(); }
+    prev = n.clone();
+    colors.forEach((c, k) => out[k].push(samples[i].clone().addScaledVector(n, (k - (colors.length - 1) / 2) * gap)));
+  }
+  colors.forEach((c, k) => tube(out[k], c, .038));
+}
+
+/* LEDs, resistencias y buzzer en la protoboard */
+function led5mm(hex, a, k){
+  const mid = a.clone().lerp(k, .5);
+  const body = new THREE.MeshPhysicalMaterial({ color: lin(hex), roughness: .15, transparent: true, opacity: .82, emissive: lin(hex), emissiveIntensity: 0, clearcoat: 1 });
+  const y0 = BB.H + .55;
+  for (const p of [a, k]) tube([p, V(p.x, BB.H + .3, p.z), mid.clone().lerp(p, .3).setY(y0)], '#b9bec6', .022, scene);
+  mk(C(.29, .29, .1, 24), body, mid.x, y0 + .05, mid.z);
+  mk(C(.25, .25, .5, 24), body, mid.x, y0 + .35, mid.z);
+  const dome = mk(new THREE.SphereGeometry(.25, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), body, mid.x, y0 + .6, mid.z);
+  const light = { intensity: 0 };
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: lin(hex), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  spr.position.set(mid.x, y0 + .55, mid.z); spr.scale.set(2.6, 2.6, 1); scene.add(spr);
+  return { body, light, spr, pos: V(mid.x, y0 + .6, mid.z) };
+}
+const glowTex = canvasTex(128, 128, (g, w) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
+function resistor(a, b){
+  const h = .42, d = b.clone().sub(a), L = d.length(), u = d.clone().normalize();
+  const c = a.clone().lerp(b, .5).add(V(0, h, 0));
+  const s = c.clone().addScaledVector(u, -.31), e = c.clone().addScaledVector(u, .31);
+  tube([a, a.clone().add(V(0, h * .8, 0)), a.clone().addScaledVector(u, L * .12).add(V(0, h, 0)), s], '#b9bec6', .022, scene);
+  tube([e, b.clone().addScaledVector(u, -L * .12).add(V(0, h, 0)), b.clone().add(V(0, h * .8, 0)), b], '#b9bec6', .022, scene);
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, u);
+  const body = mk(C(.1, .1, .62, 16), std('#d9c39a', .6), c.x, c.y, c.z); body.quaternion.copy(q);
+  [['#c0392b', -.18], ['#c0392b', -.08], ['#5a3a1a', .02], ['#c9a23a', .19]].forEach(([hex, o]) => {
+    const p = c.clone().addScaledVector(u, o);
+    const band = mk(C(.106, .106, .05, 16), std(hex, .5), p.x, p.y, p.z, scene, false); band.quaternion.copy(q);
+  });
+}
+const ledG = led5mm('#1fe07a', hole(13, 6), hole(14, 6));
+const ledR = led5mm('#ff3b3b', hole(18, 6), hole(19, 6));
+resistor(hole(14, 9), hole(14, 'B-'));
+resistor(hole(19, 9), hole(19, 'B-'));
+// buzzer pasivo 12 mm, patas a 7,6 mm (col 23 y 26)
+const bzA = hole(23, 6), bzB = hole(26, 6), bzC = bzA.clone().lerp(bzB, .5);
+const buzzer = new THREE.Group(); buzzer.position.copy(bzC); scene.add(buzzer);
+mk(C(.6, .6, .9, 32), std('#151618', .5), 0, .45, 0, buzzer);
+mk(C(.12, .12, .02, 16), std('#000000', .9), 0, .91, 0, buzzer, false);
+mk(new THREE.TorusGeometry(.4, .025, 6, 32), std('#2b2d31', .4), 0, .905, 0, buzzer, false).rotation.x = Math.PI / 2;
+const bzPlus = mk(B(.16, .01, .04), std('#ffffff', .5), .3, .91, -.3, buzzer, false);
+mk(B(.04, .01, .16), std('#ffffff', .5), .3, .91, -.3, buzzer, false);
+// cabezales macho para los servos (col 2-4 y 6-8, fila d); puentes y señal salen de la fila b
+for (const c0 of [2, 6]) {
+  mk(B(.76, .25, .25), MAT.plastic, colX(c0 + 1), BB.H + .125, ROWZ(3), bb.inner);
+  mk(B(.8, .9, .3), MAT.plastic, colX(c0 + 1), BB.H + .78, ROWZ(3), bb.inner); // conector hembra del servo
+}
+
+/* Puentes en la protoboard */
+jumper(hole(2, 1), hole(2, 'T-'), '#1b1b1b'); jumper(hole(3, 1), hole(3, 'T+'), '#e53935');
+jumper(hole(6, 1), hole(6, 'T-'), '#1b1b1b'); jumper(hole(7, 1), hole(7, 'T+'), '#e53935');
+jumper(hole(26, 9), hole(26, 'B-'), '#1b1b1b', .25);
+jumper(hole(27, 'B-'), hole(27, 'T-'), '#1b1b1b', .45);
+
+/* Arduino → protoboard */
+dupont(dig(5), hole(4, 1), '#f5c518', 1.9);
+dupont(dig(6), hole(8, 1), '#00a3a3', 2.1);
+dupont(dig(7), hole(13, 8), '#22b14c', 2.0);
+dupont(dig(8), hole(18, 8), '#c0392b', 2.2);
+dupont(dig(4), hole(23, 8), '#2f7cf6', 2.4);
+dupont(pow('GND'), hole(0, 'T-'), '#1b1b1b', 1.4);
+
+/* ---------- Lector RFID RC522 en la columna derecha ---------- */
+const RC = { x: 9, y: 9, z: -1.64 };
+mk(B(4.3, 6.8, .25), MAT.clear, RC.x, RC.y, -1.87, scene, false);
+for (const [dx, dy] of [[-1.6, -2.65], [1.6, -2.65], [-1.6, 2.65], [1.6, 2.65]]) mk(new THREE.CylinderGeometry(.14, .14, .2, 10).rotateX(Math.PI / 2), MAT.nylon, RC.x + dx, RC.y + dy, -1.75);
+const rcTex = canvasTex(780, 1200, (g, w, h) => {
+  g.fillStyle = '#1d4fb0'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#d9a74b'; g.lineWidth = 12;
+  for (let i = 0; i < 4; i++) { const p = 40 + i * 34; const rr = 50; const x0 = p, y0 = p, x1 = w - p, y1 = 760 - p; g.beginPath(); g.moveTo(x0 + rr, y0); g.arcTo(x1, y0, x1, y1, rr); g.arcTo(x1, y1, x0, y1, rr); g.arcTo(x0, y1, x0, y0, rr); g.arcTo(x0, y0, x1, y0, rr); g.stroke(); }
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '600 60px "IBM Plex Mono", monospace'; g.fillText('RFID-RC522', w / 2, 830);
+  g.font = '500 22px "IBM Plex Mono", monospace';
+  ['SDA', 'SCK', 'MOSI', 'MISO', 'IRQ', 'GND', 'RST', '3.3V'].forEach((t, i) => { g.save(); g.translate(w / 2 + (i - 3.5) * 50.8, 1110); g.rotate(-Math.PI / 2); g.fillText(t, 0, 0); g.restore(); });
+  g.fillStyle = '#e8c06a'; for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(w / 2 + (i - 3.5) * 50.8, 1176, 13, 0, 7); g.fill(); }
+});
+mk(B(3.9, 6.0, .16), [MAT.rcSide, MAT.rcSide, MAT.rcSide, MAT.rcSide, new THREE.MeshStandardMaterial({ map: rcTex, roughness: .5 }), MAT.rcSide], RC.x, RC.y, RC.z);
+mk(B(.5, .5, .1), MAT.plastic, RC.x, 7.0, RC.z + .13);                   // MFRC522
+mk(B(.75, .3, .25), MAT.metal, RC.x + 1.1, 7.2, RC.z + .2);              // cristal 27,12 MHz
+const rcLed = std('#ff2a2a', .4, 0, { emissive: lin('#ff2a2a'), emissiveIntensity: 1.8 });
+mk(B(.14, .1, .08), rcLed, RC.x - 1.4, 7.25, RC.z + .12, scene, false);
+mk(B(2.1, .25, .25), MAT.plastic, RC.x, 5.88, RC.z);                     // cabezal acodado
+const rcPins = [];
+for (let i = 0; i < 8; i++) {
+  const x = RC.x + (i - 3.5) * .254;
+  mk(B(.064, .7, .064), MAT.gold, x, 5.4, RC.z, scene, false);
+  rcPins.push(x);
+}
+const stickerTex = canvasTex(400, 160, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#1f5fe0'; g.lineWidth = 8; g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(70, 80, 18 + i * 18, -Math.PI / 3, Math.PI / 3); g.stroke(); }
+  g.fillStyle = '#121418'; g.font = '700 40px "Space Grotesk", Arial, sans-serif'; g.textBaseline = 'middle';
+  g.fillText('ACERQUE SU', 140, 58); g.fillText('TARJETA', 140, 106);
+});
+mk(new THREE.PlaneGeometry(3.6, 1.44), new THREE.MeshStandardMaterial({ map: stickerTex, roughness: .4 }), RC.x, 13.3, -1.995, scene, false);
+
+// cables del RC522 (hembra sobre los pines) → Arduino
+const RCW = [
+  { pin: 0, hex: '#f2f2f2', to: () => dig(10) },
+  { pin: 1, hex: '#ff8a1f', to: () => dig(13) },
+  { pin: 2, hex: '#22b14c', to: () => dig(11) },
+  { pin: 3, hex: '#2f7cf6', to: () => dig(12) },
+  { pin: 5, hex: '#1b1b1b', to: () => dig('GND') },
+  { pin: 6, hex: '#a54bd6', to: () => dig(9) },
+  { pin: 7, hex: '#e53935', to: () => pow('3V3'), over: true },
+];
+RCW.forEach((w, i) => {
+  // baja por el frente de la columna, gira hacia +z, corre en +x por su carril (zl), gira a -z por su carril (X) y sube al pin
+  const x = rcPins[w.pin], zl = -0.98 - i * .09, X = 12.5 - i * .13;
+  mk(B(.24, .62, .24), MAT.plastic, x, 5.36, RC.z, wires);
+  const end = w.to(), top = housing(end), zt = end.z;
+  const pts = [V(x, 5.05, RC.z), V(x, 4.4, -1.62), V(x, .9, -1.62), V(x, .2, -1.62), V(x, .05, -1.5),
+    V(x, .05, zl - .12), V(x + .04, .05, zl - .03), V(x + .14, .05, zl),
+    V(X - .14, .05, zl), V(X - .03, .05, zl - .04), V(X, .05, zl - .14),
+    V(X, .05, zt + .75), V(X, .45, zt + .3), V(X + .1, 1.3, zt + .05)];
+  if (w.over) pts.push(V(12.6, 3.3, zt), V(15.2, 3.6, zt), V(end.x, 2.9, zt));
+  else pts.push(V(12.55, 2.45, zt), V(end.x, 2.75, zt));
+  pts.push(top);
+  tube(pts, w.hex);
+});
+
+/* ---------- Canaleta y cables de los servos ---------- */
+const ductShape = new THREE.Shape(); ductShape.moveTo(-.5, 0); ductShape.lineTo(.5, 0); ductShape.lineTo(.3, .32); ductShape.lineTo(-.3, .32); ductShape.closePath();
+const duct = mk(new THREE.ExtrudeGeometry(ductShape, { depth: 10.8, bevelEnabled: false }), std('#2a2e35', .55), -5.4, .3, -1.0);
+duct.rotation.y = Math.PI / 2;
+const servoEnd = s => V(s * 6.2, SERVO_Y + .4, -4 + 1.68);
+const SERVO_COLS = ['#6b3d1f', '#d8312c', '#f08a1a']; // marrón GND · rojo V+ · naranja señal
+ribbon([servoEnd(-1), V(-6.2, .25, -1.75), V(-5.65, .3, -1.05), V(-5.35, .42, -1.0), V(-5.0, .42, -1.0), V(5.0, .42, -1.0), V(5.6, .25, -1.0),
+  V(5.95, .16, -1.0), V(6.3, .16, -.98), V(6.65, .16, -.92), V(7.1, .05, -.8), V(8.0, .05, -.75), V(11.8, .05, -.75),
+  V(13.6, 2.6, -.6), V(15.6, 3.0, -.563), V(16.088, 2.45, -.563), V(16.088, 2.06, -.563)], SERVO_COLS);
+if (false) ribbon([servoEnd(1), V(6.22, .3, -1.85), V(6.25, .12, -1.5), V(6.28, .05, -1.0), V(6.6, .05, -.45), V(7.4, .05, -.32), V(11.8, .05, -.3),
+  V(13.6, 2.7, .3), V(15.6, 3.1, .453), V(16.088, 2.45, .453), V(16.088, 2.06, .453)], SERVO_COLS);
+
+/* ---------- Fuente externa 5 V ---------- */
+const PSU = { x: 15.5, z: 8.8 };
+for (const [dx, dz] of [[-1.3, -1], [1.3, -1], [-1.3, 1], [1.3, 1]]) mk(C(.14, .14, .35, 10), MAT.nylon, PSU.x + dx, .175, PSU.z + dz);
+mk(B(3.0, .14, 2.4), std('#1c2a22', .6), PSU.x, .42, PSU.z);
+topPlane(3.0, 2.4, canvasTex(450, 360, (g, w, h) => {
+  g.fillStyle = '#123b28'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.font = '700 46px "Space Grotesk", Arial, sans-serif'; g.textAlign = 'center';
+  g.fillText('5V  2A', w / 2 - 20, 170); g.font = '500 26px "IBM Plex Mono", monospace'; g.fillText('DC IN · BORNERA', w / 2 - 20, 214);
+  g.fillText('+', 52, 70); g.fillText('−', 52, 130);
+}), PSU.x, .492, PSU.z);
+mk(B(1.3, 1.0, .9), MAT.plastic, PSU.x + .85, 1.0, PSU.z + .3);                 // jack DC
+mk(new THREE.CylinderGeometry(.22, .22, .05, 16).rotateZ(Math.PI / 2), std('#000000', .9), PSU.x + 1.51, 1.0, PSU.z + .3, scene, false);
+mk(B(.9, .85, 1.0), std('#1f5fe0', .45), PSU.x - .95, .92, PSU.z - .5);         // bornera
+for (const dz of [-.25, .25]) mk(C(.15, .15, .06, 14), MAT.metal, PSU.x - .95, 1.37, PSU.z - .5 + dz);
+const psuLed = std('#33ff66', .4, 0, { emissive: lin('#33ff66'), emissiveIntensity: 2 });
+mk(B(.16, .08, .1), psuLed, PSU.x + .2, .53, PSU.z - .85, scene, false);
+const tp = housing(hole(28, 'T+')), tm = housing(hole(28, 'T-'));
+tube([V(PSU.x - 1.4, .9, PSU.z - .75), V(PSU.x - 1.9, 1.1, PSU.z - 1.1), V(16.6, 2.0, 6.6), tp.clone().add(V(0, .5, 0)), tp], '#e53935');
+tube([V(PSU.x - 1.4, .9, PSU.z - .25), V(PSU.x - 2.0, 1.3, PSU.z - .9), V(17.2, 2.4, 6.8), tm.clone().add(V(0, .5, 0)), tm], '#1b1b1b');
+// adaptador de pared apoyado en la mesa
+const brick = rcol(4, 5.5, 3, .5, std('#17191d', .5)); brick.position.set(26.5, -1.8, 9); brick.castShadow = brick.receiveShadow = true; scene.add(brick);
+mk(new THREE.PlaneGeometry(3, 1.4), new THREE.MeshStandardMaterial({ map: canvasTex(300, 140, (g, w, h) => { g.fillStyle = '#17191d'; g.fillRect(0, 0, w, h); g.fillStyle = '#d8dde4'; g.font = '700 44px "Space Grotesk", Arial'; g.textAlign = 'center'; g.fillText('5V ⎓ 2A', w / 2, 62); g.font = '500 22px "IBM Plex Mono", monospace'; g.fillText('100–240V~ 50/60Hz', w / 2, 108); }), roughness: .5 }), 26.5, 1.202, 9, scene, false).rotation.x = -Math.PI / 2;
+tube([V(24.5, -.4, 9.2), V(23.2, -1.6, 9.4), V(21, -1.72, 9.4), V(20.25, -1.0, 9.2), V(20.15, .25, 9.15), V(18.6, .9, 9.1), V(PSU.x + 1.55, 1.0, PSU.z + .3)], '#111111', .09);
+// cable USB del Arduino hacia el PC
+const usbP = ard.w(-0.62, TOP + .55, 3.85);
+mk(B(.9, .8, 1.0), std('#9aa1ab', .4, .3), usbP.x, usbP.y, usbP.z - .45);
+tube([V(usbP.x, usbP.y, usbP.z - .95), V(usbP.x, usbP.y - .1, -12.4), V(usbP.x - .2, -.6, -13.1), V(usbP.x - .8, -1.72, -14.5), V(10, -1.72, -19), V(2, -1.72, -26)], '#3a3f47', .11);
+
+/* ---------- Bandeja y tarjetas RFID ---------- */
+mk(B(9.2, .2, 12), MAT.white, -15.4, .1, 4.6);
+for (const [w, d, x, z] of [[9.2, .15, -15.4, -1.32], [9.2, .15, -15.4, 10.52], [.15, 12, -19.92, 4.6]]) mk(B(w, .35, d), MAT.white, x, .3, z);
+function cardTex(kind){
+  return canvasTex(856, 540, (g, w, h) => {
+    const r = 46; g.beginPath(); g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r); g.clip();
+    if (kind === 'ok') { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2a6cf0'); gr.addColorStop(1, '#0b2a6b'); g.fillStyle = gr; }
+    else { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f1f3f6'); gr.addColorStop(1, '#c9cfd8'); g.fillStyle = gr; }
+    g.fillRect(0, 0, w, h);
+    const ink = kind === 'ok' ? '#ffffff' : '#1a2230';
+    g.strokeStyle = kind === 'ok' ? 'rgba(255,255,255,.35)' : 'rgba(26,34,48,.25)'; g.lineWidth = 10; g.lineCap = 'round';
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(720, 120, 30 + i * 30, -Math.PI / 3, Math.PI / 3); g.stroke(); }
+    g.fillStyle = ink; g.font = '600 34px "IBM Plex Mono", monospace'; g.fillText('MIFARE 13,56 MHz', 56, 90);
+    g.font = '700 74px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'ok' ? 'TARJETA DE ACCESO' : 'VISITANTE', 56, 230);
+    g.font = '500 40px "IBM Plex Mono", monospace'; g.fillText(kind === 'ok' ? 'UID 7A EE F2 06' : 'UID 7B 12 E0 55', 56, 320);
+    g.fillStyle = kind === 'ok' ? '#2fd27f' : '#cc2b2b'; g.beginPath(); g.arc(80, 440, 22, 0, 7); g.fill();
+    g.fillStyle = ink; g.font = '700 42px "Space Grotesk", Arial, sans-serif'; g.fillText(kind === 'ok' ? 'AUTORIZADA' : 'NO REGISTRADA', 120, 455);
+  });
+}
+function makeCard(kind, rest){
+  const front = new THREE.MeshPhysicalMaterial({ map: cardTex(kind), roughness: .3, clearcoat: .8 });
+  const edge = std(kind === 'ok' ? '#123b9a' : '#d5dae2', .4);
+  const back = std('#f4f5f7', .5);
+  const m = new THREE.Mesh(B(8.56, 5.4, .08), [edge, edge, edge, edge, front, back]);
+  m.castShadow = true; m.receiveShadow = true;
+  m.position.copy(rest); m.quaternion.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  scene.add(m);
+  return { m, rest: rest.clone(), restQ: m.quaternion.clone() };
+}
+const cardA = makeCard('ok', V(-15.4, .25, 1.6)), cardB = makeCard('bad', V(-15.4, .25, 7.4));
+
+/* ---------- Efectos ---------- */
+function ringSet(n, r0, r1, hex){
+  const arr = [];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 56), new THREE.MeshBasicMaterial({ color: lin(hex), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    scene.add(m); arr.push(m);
+  }
+  return arr;
+}
+const scanRings = ringSet(3, 1.0, 1.08, '#4d8bff');
+scanRings.forEach(r => r.position.set(RC.x, RC.y + 1.2, -1.3));
+const buzzRings = ringSet(3, .62, .68, '#ff4d4d');
+buzzRings.forEach(r => { r.rotation.x = -Math.PI / 2; r.position.set(bzC.x, bzC.y + 1.0, bzC.z); });
+
+/* ---------- Fusionar piezas fijas: cientos de mallas -> pocas llamadas de dibujo ---------- */
+function mergeStatic(){
+  const U = THREE.BufferGeometryUtils; if (!U) return;
+  scene.updateMatrixWorld(true);
+  const skip = new Set([doorL, buzzer, cardA.m, cardB.m, table, ...scanRings, ...buzzRings]);
+  const buckets = new Map(), victims = [];
+  scene.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    let inW = false;
+    for (let p = o; p; p = p.parent) { if (skip.has(p)) return; if (p === wires) inW = true; }
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv || !g.attributes.normal) return;
+    g.morphAttributes = {}; g.clearGroups(); g.applyMatrix4(o.matrixWorld);
+    const key = o.material.uuid + (inW ? 'w' : 's') + (o.castShadow ? 'c' : '');
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, inW, cast: o.castShadow, geos: [] });
+    buckets.get(key).geos.push(g); victims.push(o);
+  });
+  victims.forEach(o => o.parent.remove(o));
+  for (const b of buckets.values()) {
+    const merged = b.geos.length > 1 ? U.mergeBufferGeometries(b.geos, false) : b.geos[0];
+    for (const geo of merged ? [merged] : b.geos) {
+      const m = new THREE.Mesh(geo, b.mat); m.castShadow = b.cast; m.receiveShadow = true;
+      if (b.mat.transparent) m.renderOrder = 2;
+      (b.inW ? wires : scene).add(m);
+    }
+  }
+}
+mergeStatic();
+
+/* ---------- Etiquetas ---------- */
+function tag(text, pos){
+  const el = document.createElement('div'); el.className = 'tag'; el.textContent = text;
+  const o = new THREE.CSS2DObject(el); o.position.copy(pos); scene.add(o); return o;
+}
+const COMPS = [
+  { name: 'Arduino UNO R3', spec: 'ATmega328P · 5 V · 16 MHz', at: V(15.5, 2.9, -8.6), view: [[27, 15, -6], [15.5, .8, -6.5]] },
+  { name: 'Lector RFID RC522', spec: '13,56 MHz · SPI · 3,3 V', at: V(9, 12.6, -1.6), view: [[17, 12, 11], [9, 8.5, -1.8]] },
+  { name: 'Servo SG90', spec: 'D5 · 107° cerrada → 1° abierta', at: V(-6.2, 4.6, -2.6), view: [[-1.5, 6, 8], [-5.8, 2.2, -3.4]] },
+  { name: 'Protoboard 400 puntos', spec: 'Rieles: 5 V fuente y GND común', at: V(18.6, 1.6, 2.2), view: [[24, 13, 10], [15.5, 1, 2.2]] },
+  { name: 'LED verde', spec: 'D7 · resistencia 220 Ω', at: ledG.pos.clone().add(V(0, 1.3, 0)), view: [[21, 7, 6], [14.6, 1.5, 2.3]] },
+  { name: 'LED rojo', spec: 'D8 · resistencia 220 Ω', at: ledR.pos.clone().add(V(0, 1.3, 0)), view: [[21, 7, 7.5], [14.6, 1.5, 3.4]] },
+  { name: 'Buzzer', spec: 'D4 · pasivo, tone() 2 kHz', at: bzC.clone().add(V(0, 2.2, 0)), view: [[21, 7, 9.5], [14.6, 1.5, 4.9]] },
+  { name: 'Fuente externa 5 V', spec: '5 V 2 A · alimenta el servo', at: V(PSU.x, 2.4, PSU.z + .4), view: [[28, 12, 20], [18, 0, 8.5]] },
+  { name: 'Tarjetas RFID', spec: 'Autorizada y no registrada', at: V(-15.4, 1.6, 4.6), view: [[-12, 18, 20], [-15.4, 0, 4.5]] },
+  { name: 'Canaleta de cables', spec: 'Lleva el cable del servo', at: V(-2.5, 1.3, -1.0), view: [[0, 9, 12], [0, .5, -1.5]] },
+];
+const tags = COMPS.map(c => tag(c.name, c.at));
+tags.push(tag('Base MDF 40 × 25 cm', V(-12, .4, 12.3)));
+tags.push(tag('USB → PC', V(12.5, 0, -15.5)));
+const compsEl = document.getElementById('comps');
+COMPS.forEach(c => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'comp';
+  b.innerHTML = `<span></span><small></small><em>Ver</em>`;
+  b.querySelector('span').textContent = c.name; b.querySelector('small').textContent = c.spec;
+  b.addEventListener('click', () => flyTo(c.view[0], c.view[1]));
+  compsEl.appendChild(b);
+});
+
+/* ---------- Tema ---------- */
+function applyTheme(){
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cs.getPropertyValue('--scene').trim() || '#e8ecf1';
+  scene.background = new THREE.Color(bg);
+  scene.fog = new THREE.Fog(lin(bg), 120, 320);
+  table.material.color.copy(lin(cs.getPropertyValue('--table').trim() || '#d9dfe6'));
+  dirty = 2;
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------- Tamaño ---------- */
+const panel = document.getElementById('panel');
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / h;
+  const narrow = innerWidth <= 760;
+  if (narrow) camera.setViewOffset(w, h, 0, panel.offsetHeight / 2.4, w, h);
+  else camera.setViewOffset(w, h, (panel.offsetWidth + 16) / 2, 0, w, h);
+  camera.updateProjectionMatrix();
+  dirty = 2;
+}
+new ResizeObserver(resize).observe(stage); resize();
+
+/* ---------- Animación ---------- */
+const tweens = [];
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function tween(ms, fn){ return new Promise(res => tweens.push({ t0: performance.now(), ms: Math.max(ms, 1), fn, res })); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function flyTo(p, t){
+  const p0 = camera.position.clone(), t0 = controls.target.clone(), p1 = V(...p), t1 = V(...t);
+  if (reduceMotion) { camera.position.copy(p1); controls.target.copy(t1); return; }
+  tween(950, k => { const e = ease(k); camera.position.lerpVectors(p0, p1, e); controls.target.lerpVectors(t0, t1, e); });
+}
+const VIEWS = {
+  general: [[30, 27, 40], [1, 6, -1]], frente: [[0, 11, 42], [0, 8.5, -2]], servos: [[0, 5.5, 11], [0, 2.6, -3.6]],
+  lector: COMPS[1].view, electronica: [[30, 20, 9], [15, .5, -1.5]], arriba: [[0, 60, .01], [0, 0, 0]],
+};
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { const v = VIEWS[b.dataset.view]; flyTo(v[0], v[1]); }));
+function toggle(id, fn){ const b = document.getElementById(id); b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); fn(on); dirty = 2; }); }
+toggle('tLabels', on => { labelRenderer.domElement.hidden = !on; });
+toggle('tWires', on => { wires.visible = on; });
+toggle('tSpin', on => { controls.autoRotate = on; });
+
+/* ---------- Estado del sistema ---------- */
+const st = { angle: 0, green: false, red: false, buzz: false, scan: false, scanT: 0, buzzT: 0 };
+const $ = id => document.getElementById(id);
+const banner = $('banner'), bannerTxt = $('bannerTxt'), bannerSub = $('bannerSub');
+function setBanner(kind, txt, sub){ banner.className = 'banner ' + (kind || ''); bannerTxt.textContent = txt; bannerSub.textContent = sub || ''; }
+const steps = [...document.querySelectorAll('#steps li')];
+function setSteps(list){ steps.forEach((li, i) => li.classList.toggle('on', list.includes(i + 1))); }
+const serial = $('serial');
+function log(txt, cls){ const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = '> ' + txt; serial.appendChild(d); while (serial.children.length > 7) serial.firstChild.remove(); blinkTX(); }
+function blinkTX(){ ledTX.emissiveIntensity = 2.5; setTimeout(() => ledTX.emissiveIntensity = 0, 120); }
+function setDoors(a){
+  st.angle = a; const r = THREE.MathUtils.degToRad(a);
+  doorL.rotation.y = -r;
+  $('ioS1').textContent = Math.round(107 - a * 106 / 90) + '°';
+  $('ioS1').className = a > 1 ? 'on-a' : '';
+  $('ioD').textContent = a < 1 ? 'CERRADA' : a > 89 ? 'ABIERTA' : 'MOVIENDO';
+  $('ioD').className = a < 1 ? '' : 'on-a';
+}
+function setGreen(on){ st.green = on; ledG.body.emissiveIntensity = on ? 2.4 : 0; ledG.light.intensity = on ? 2.2 : 0; ledG.spr.material.opacity = on ? .9 : 0;
+  signOk.emissiveIntensity = on ? 1.5 : .08; signOkLight.intensity = on ? 2.2 : 0; $('ioG').textContent = on ? 'ON' : 'OFF'; $('ioG').className = on ? 'on-g' : ''; }
+function setRed(on){ st.red = on; ledR.body.emissiveIntensity = on ? 2.4 : 0; ledR.light.intensity = on ? 2.2 : 0; ledR.spr.material.opacity = on ? .9 : 0;
+  signBad.emissiveIntensity = on ? 1.5 : .08; signBadLight.intensity = on ? 2.2 : 0; $('ioR').textContent = on ? 'ON' : 'OFF'; $('ioR').className = on ? 'on-r' : ''; }
+function setBuzz(on){ st.buzz = on; if (!on) buzzer.position.copy(bzC); $('ioZ').textContent = on ? '2 kHz' : 'OFF'; $('ioZ').className = on ? 'on-r' : ''; }
+
+/* Audio (solo tras pulsar un botón) */
+let actx = null;
+const sndOn = () => $('snd').checked;
+function audio(){ if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
+function beep(freq, dur, type = 'square', vol = .06, at = 0){
+  const a = sndOn() && audio(); if (!a) return;
+  const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.setValueAtTime(vol, t + dur - .02); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+function whir(dur){
+  const a = sndOn() && audio(); if (!a) return;
+  const t = a.currentTime, o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(220, t + dur * .5); o.frequency.linearRampToValueAtTime(150, t + dur);
+  f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.5;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .05); g.gain.setValueAtTime(.05, t + dur - .08); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(f).connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .05);
+}
+
+/* Vuelo de la tarjeta */
+const READ_POS = V(RC.x, RC.y + .2, -1.05);
+function flyCard(card, toReader){
+  const qA = toReader ? card.restQ : new THREE.Quaternion(), qB = toReader ? new THREE.Quaternion() : card.restQ;
+  const P0 = toReader ? card.rest : READ_POS.clone().add(V(0, 0, 1.0));
+  const P3 = toReader ? READ_POS.clone().add(V(0, 0, 1.0)) : card.rest;
+  const P1 = (toReader ? P0 : P3).clone().add(V(0, 7, 0)), P2 = V(RC.x, 12.5, 5);
+  const c1 = toReader ? P1 : P2, c2 = toReader ? P2 : P1;
+  const bez = t => { const u = 1 - t; return P0.clone().multiplyScalar(u * u * u).add(c1.clone().multiplyScalar(3 * u * u * t)).add(c2.clone().multiplyScalar(3 * u * t * t)).add(P3.clone().multiplyScalar(t * t * t)); };
+  const fly = () => tween(reduceMotion ? 1 : 1100, k => { const e = ease(k); card.m.position.copy(bez(e)); card.m.quaternion.copy(qA).slerp(qB, Math.min(1, e * 1.25)); });
+  const push = (from, to) => tween(reduceMotion ? 1 : 320, k => card.m.position.lerpVectors(from, to, ease(k)));
+  if (toReader) return fly().then(() => push(P3, READ_POS));
+  card.m.position.copy(READ_POS);
+  return push(READ_POS, P0).then(fly);
+}
+
+let busy = false;
+const btnOk = $('btnOk'), btnBad = $('btnBad');
+async function run(ok){
+  if (busy) return; busy = true; btnOk.disabled = btnBad.disabled = true;
+  if (sndOn()) audio();
+  const card = ok ? cardA : cardB, uid = ok ? '7A EE F2 06' : '7B 12 E0 55';
+  setSteps([1]); setBanner('busy', 'PRESENTANDO TARJETA', ok ? 'Tarjeta de acceso' : 'Tarjeta de visitante');
+  await flyCard(card, true);
+  setSteps([2]); setBanner('busy', 'LEYENDO TARJETA', 'RC522 · 13,56 MHz'); st.scan = true; st.scanT = 0;
+  log('[RC522] Tarjeta detectada', 'b'); beep(1500, .06, 'sine', .04);
+  await wait(800);
+  st.scan = false;
+  setSteps([3]); setBanner('busy', 'VERIFICANDO UID', 'UID ' + uid);
+  log('UID: ' + uid);
+  ledL.emissiveIntensity = 2.5; await wait(250); ledL.emissiveIntensity = 0; await wait(150); ledL.emissiveIntensity = 2.5; await wait(250); ledL.emissiveIntensity = 0;
+  const back = flyCard(card, false);
+  if (ok) {
+    setSteps([4]); setGreen(true); setBanner('ok', 'ACCESO AUTORIZADO', 'Servo D5 abriendo la puerta');
+    log('ACCESO AUTORIZADO'); log('abrir();  // 107° → 1°', 'd');
+    beep(1800, .12, 'sine', .05); beep(2400, .16, 'sine', .05, .14); whir(1.3);
+    await tween(1400, k => setDoors(90 * ease(k)));
+    setSteps([5]); const cnt = $('count'), bar = $('countBar'); cnt.hidden = false;
+    const t0 = performance.now();
+    await tween(3000, k => { bar.style.width = (100 - k * 100) + '%'; const s = Math.ceil(3 - (performance.now() - t0) / 1000); bannerSub.textContent = 'Cierre automático en ' + Math.max(s, 0) + ' s'; });
+    cnt.hidden = true;
+    setSteps([6]); setBanner('ok', 'ACCESO AUTORIZADO', 'Cerrando la puerta'); log('cerrar(); // 1° → 107°', 'd'); whir(1.6);
+    await tween(2000, k => setDoors(90 * (1 - ease(k))));
+    await wait(300); setGreen(false);
+  } else {
+    setSteps([7]); setRed(true); setBuzz(true); st.buzzT = 0; setBanner('bad', 'ACCESO DENEGADO', 'UID no registrado · puerta cerrada');
+    log('ACCESO DENEGADO', 'r');
+    for (let i = 0; i < 3; i++) beep(2000, .18, 'square', .05, i * .3);
+    await wait(900); setBuzz(false);
+    await wait(1500); setRed(false);
+  }
+  await back;
+  setSteps([]); setBanner('', 'LISTO · ACERQUE UNA TARJETA', 'Lector RC522 esperando tarjeta');
+  busy = false; btnOk.disabled = btnBad.disabled = false;
+}
+btnOk.addEventListener('click', () => run(true));
+btnBad.addEventListener('click', () => run(false));
+
+/* ---------- Rendimiento: medir y bajar calidad si va lento ---------- */
+let pf = [], lastR = 0, level = 0;
+const fpsEl = document.getElementById('fps');
+function perf(now){
+  if (now - lastR < 120) pf.push(now - lastR);
+  lastR = now;
+  if (pf.length < 40) return;
+  const avg = pf.reduce((a, b) => a + b) / pf.length; pf = [];
+  fpsEl.textContent = Math.round(1000 / avg) + ' fps · ' + renderer.info.render.calls + ' draws';
+  if (avg > 30) degrade();
+}
+function degrade(){
+  if (pr > 1) { pr = 1; renderer.setPixelRatio(pr); resize(); return; }
+  if (level === 0) { level = 1; renderer.setPixelRatio(.75); pr = .75; resize(); return; }
+  if (level === 1) { level = 2; renderer.shadowMap.enabled = false; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); dirty = 2; }
+}
+
+/* ---------- Bucle de render (solo dibuja cuando algo cambia) ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i], k = Math.min((now - tw.t0) / tw.ms, 1);
+    tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.res(); }
+  }
+  st.scanT += dt;
+  scanRings.forEach((r, i) => {
+    if (!st.scan) { r.material.opacity = Math.max(0, r.material.opacity - dt * 3); return; }
+    const p = ((st.scanT * 1.6) + i / 3) % 1; r.scale.setScalar(.5 + p * 2.2); r.material.opacity = .85 * (1 - p);
+  });
+  st.buzzT += dt;
+  buzzRings.forEach((r, i) => {
+    if (!st.buzz) { r.material.opacity = Math.max(0, r.material.opacity - dt * 3); return; }
+    const p = ((st.buzzT * 2.2) + i / 3) % 1; r.scale.setScalar(1 + p * 3.5); r.material.opacity = .9 * (1 - p);
+  });
+  if (st.buzz && !reduceMotion) buzzer.position.set(bzC.x + (Math.random() - .5) * .05, bzC.y, bzC.z + (Math.random() - .5) * .05);
+  if (st.green || st.red) { const f = .9 + Math.sin(now / 90) * .05; (st.green ? ledG : ledR).spr.material.opacity = f; }
+  const moved = controls.update();
+  const fading = scanRings.some(r => r.material.opacity > 0) || buzzRings.some(r => r.material.opacity > 0);
+  const anim = tweens.length > 0 || st.scan || st.buzz || st.green || st.red || fading;
+  if (moved || anim || dirty > 0 || controls.autoRotate) {
+    if (tweens.length > 0 || st.buzz || dirty > 0) renderer.shadowMap.needsUpdate = true;
+    if (dirty > 0) dirty--;
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+    perf(now);
+  }
+  requestAnimationFrame(frame);
+}
+setDoors(0);
+requestAnimationFrame(frame);
+}
+</script>
+
+</html>
